@@ -1,0 +1,14 @@
+{
+  "InternalName": "RootTownWeather",
+  "Name": "Root Town - Weather and Time",
+  "Author": "Izik",
+  "Version": "1.0.0",
+  "Description": "Weather, day and night for the root towns, only on your own screen. A day and a night last 4 hours each with dusk and dawn between them, and everyone with the plugin sees the same sky at the same time. Also turns off the white screen flash in areas with thunder.",
+  "Assembly": "RootTownWeather.dll",
+  "Tags": [
+    "town",
+    "visuals"
+  ],
+  "ApiLevel": 16,
+  "Changelog": "First release."
+}

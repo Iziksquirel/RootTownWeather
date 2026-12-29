@@ -1,0 +1,137 @@
+// The time of day in a root town: runs inside the game (client 0.1.825a), in place of a few of its instructions. Built by build_tone.py into ../src/ToneCode.cs.
+// The game works out the colour of every corner anew for each picture. While On names a town, the corners of that town's own models get other
+// colours from here, made from the ones the game has just read; the game's own memory of the town is never changed. Two places, both behind the
+// ones of another addon's night around one spot, so the two can be in at once: the darker of the two colours counts.
+typedef unsigned char u8; typedef unsigned short u16; typedef unsigned int u32; typedef unsigned long long u64; typedef short i16;
+#define ENTRIES 640
+#define LAMPS 1024
+typedef struct { u32 count, room; u64 sum; u16 town, kind; u16 glow, glows; float at[3], unit; } Known;   // a part of a town: corners, where its colours go, how to know it, which town and tint (+256: it moves, so it is known by its colours alone), its first lamp (0 = none) and how many, where it stands, what one of its numbers is
+typedef struct { float at[3], box, radius, colour[3]; } Glow;           // a lamp: where in the town, how far to each side at most (0 = all round; so a shop's lamp stays inside), how far it shines, its colour
+typedef struct { float lamp[21]; float pad[3]; } Lamp;                  // the light on a person: 3 directions, 3 colours, the light from all sides
+typedef struct { volatile u32 count,all; u32 none[2]; float at[16]; } Follow;    // where the game has just drawn a part
+typedef struct { u32 town, glare; float data[4*3+16*4+8*4+48*8]; } Ready;     // what On and the rest get when the game begins to draw that town: all to glow
+typedef struct {                                                        // shared with the plugin (src/Tone.cs)
+    u32 on, next;                                                       // the town, 0 = none; goes round Lamp
+    volatile u32 version, seen;                                         // the plugin raises it after a change (never 0); goes up with every part that was changed
+    u8* room; u8* mixed;                                                // memory for the colours, and for the ones mixed with another addon's
+    u32 many, glare;                                                    // how many of known are used; 1 = the sun has no glare
+    float all[4], sun[4], is[4];                                        // on people: the light from all sides, the sun's; what the sun's colour is like: green and blue for 1 of red
+    float tint[16][4];                                                  // by Known.kind: red, green, blue, alpha. Kind 0 is the sky, by height, below
+    float sky[8][4];                                                    // height in the part's own numbers, red, green, blue; going up
+    Glow glow[48];                                                      // the first is no lamp: its box = how far the ground of Mac Anu is evened out
+    u32 made[ENTRIES];                                                  // for which version the colours of a part were made
+    Known known[ENTRIES];
+    Lamp lamps[LAMPS];
+    Follow follow[5];                                                   // the first: a part that stands still (Known.kind has 512; all = how many of the others so far); then the last four drawn of what moves (1024): the airship, the gondolas. 2048: no other colours, only this
+    volatile u32 armed, none; u8 few[1024]; Ready ready[4];             // 1 = the player is in no root town: the first known part that is drawn turns its town on. few: a bit for each count of corners that a known part has
+} Notes;
+typedef struct { u64 cap; void* at; u64 count; } Vec;
+typedef struct { Vec corners, normals, flags, colours, uv; u8 rest[0xC8-5*24]; } Part;   // a part of a model, as the game keeps it
+
+static inline float root(float x){ __asm__("sqrtss %0,%0":"+x"(x)); return x; }
+__attribute__((noinline)) static u64 some(u64 x,const u8* p,u64 n){                               // both ends are enough to know a part by
+    for(int end=0;end<2;end++){ const u8* q=end?p+n-(n<512?n:512):p; for(u64 k=(n<512?n:512)/8;k;k--,q+=8){ x=(x^*(const u64*)q)*0x9E3779B97F4A7C15ull; x=x<<23|x>>41; } }
+    return x;
+}
+__attribute__((noinline,optimize("Os"))) static void make(u8* to,const u8* day,const Part* m,const Notes* n,const Known* w){
+    const i16* p=m->corners.at; const float* t=n->tint[w->kind&15]; const Glow *first=&n->glow[w->glow],*end=first+(w->glow?w->glows:0); float s[3],even=w->town==1&&(w->kind&15)==2?n->glow[0].box:0;
+    for(u64 i=0;i<m->colours.count;i++,day+=4,to+=4,p+=3){
+        if(!(w->kind&15)){
+            int k=0; while(k<6&&p[2]>=n->sky[k+1][0]) k++;
+            const float *a=n->sky[k],*b=n->sky[k+1]; float f=b[0]>a[0]?(p[2]-a[0])/(b[0]-a[0]):0; f=f<0?0:f>1?1:f;
+            for(int c=0;c<3;c++) s[c]=a[c+1]+(b[c+1]-a[c+1])*f;
+        }else for(int c=0;c<3;c++) s[c]=t[c];
+        for(const Glow* g=first;g<end;g++){
+            float x=p[0]*w->unit+w->at[0]-g->at[0],y=p[1]*w->unit+w->at[1]-g->at[1],z=p[2]*w->unit+w->at[2]-g->at[2],r=x*x+y*y+z*z; if(r>=g->radius*g->radius) continue;
+            if(g->box>0&&(x*x>g->box*g->box||y*y>g->box*g->box||z*z>g->box*g->box)) continue;
+            float f=1-root(r)/g->radius; f*=1.3f-.3f*f; for(int c=0;c<3;c++) s[c]+=f*g->colour[c];
+        }
+        // its ground (0, and 300 on the squares) has the low sun and the shadows of houses painted in; at night the lamps made that a hard line across the pavement
+        if(even>0){ float z=p[2]*w->unit+w->at[2]; if((z>-2&&z<2)||(z>298&&z<302)){ u32 l=day[0]+2*day[1]+day[2]; float f=1+even*(208.f/(l<80?80:l)-1); for(int c=0;c<3;c++) s[c]*=f; } }
+        for(int c=0;c<3;c++){ float v=day[c]*s[c]+.5f; to[c]=v>255?255:(u8)v; }
+        to[3]=(u8)(day[3]*(w->kind&15?t[3]:1)+.5f);
+    }
+}
+// The plugin only learns of a town after its first picture, and that one showed the town as painted in its file, so loading into Fort Ouph flashed a sunset
+__attribute__((noinline,optimize("Os"))) static u32 begin(Notes* n,const Part* m){
+    u64 c=m->corners.count; if(!c||c>>32||m->colours.count!=c||!(n->few[c>>3&1023]>>(c&7)&1)) return 0;
+    u64 s=0; int have=0;
+    for(u32 i=0;i<n->many;i++){ const Known* w=&n->known[i]; if(w->count!=c||w->kind&(256|2048)) continue;
+        if(!have){ s=some(some(c,m->corners.at,c*6),m->colours.at,c*4); s^=s>>32; have=1; }
+        if(w->sum!=s) continue;
+        for(int k=0;k<4;k++){ const Ready* r=&n->ready[k]; if(r->town!=w->town) continue;
+            float* to=(float*)((u8*)n+__builtin_offsetof(Notes,all)); for(u64 j=0;j<sizeof r->data/4;j++) to[j]=r->data[j];
+            n->glare=r->glare; u32 v=n->version+1; n->version=v?v:1; __sync_synchronize(); n->on=r->town; __sync_synchronize(); n->armed=0; return r->town;   // in this order: the game draws parts on several threads, and one that finds neither would stay as in the file
+        }
+        return 0;
+    }
+    return 0;
+}
+// frame = that of the game's function, m = the part it draws
+__attribute__((ms_abi,used,section(".text.a"))) void picture(Notes* n,u8* frame,const Part* m){
+    u32 on=*(volatile u32*)&n->on; if(!on&&!(on=n->armed?begin(n,m):*(volatile u32*)&n->on)) return;
+    // the game's own haze on what is far away. It keeps the colour of the day, so at night the far houses were white and the water before them was not.
+    // Bit 18 of how the part is drawn: with haze. Only that: how much haze goes the other way round (255 = none), and without the pointer at +0x520 it is 0, so all is haze (0.7.2)
+    *(u32*)(frame+0x510)&=~(1u<<18);
+    const float* light=*(float**)(frame+0x4F0);
+    // the presents under the snowman have no colours of their own, they are lit like people (or plain grey without a light): known by their corners alone
+    const Known* gift=0;
+    if(on==1&&m->corners.count&&!m->colours.count&&n->room) for(u32 i=0;i<n->many;i++){ const Known* w=&n->known[i]; if(w->kind==6&&w->count==m->corners.count){ u64 s=some(w->count,m->corners.at,w->count*6ull); s^=s>>32; if(s==w->sum){ gift=w; break; } } }
+    if(gift&&!light&&!*(u64*)frame){
+        u8* to=n->room+gift->room*4ull; for(u32 i=0;i<gift->count;i++,to+=4){ for(int c=0;c<3;c++){ float v=128*n->tint[6][c]+.5f; to[c]=v>255?255:(u8)v; } to[3]=128; }
+        *(u8**)frame=n->room+gift->room*4ull; *(u64*)(frame+8)=gift->count; n->seen++; return;
+    }
+    if(light){
+        Lamp* l=&n->lamps[__sync_fetch_and_add(&n->next,1)%LAMPS]; int any=0,k,c; const float *sun=gift?n->tint[6]:n->sun,*all=gift?n->tint[6]:n->all;
+        for(k=0;k<21;k++) l->lamp[k]=light[k];
+        float* q=l->lamp+9; char is[3];
+        for(k=0;k<3;k++){                                               // the lamps of the shops stay as they are
+            float r=q[3*k],dg=q[3*k+1]-r*n->is[0],db=q[3*k+2]-r*n->is[1],e=r*.03f;
+            is[k]=r>0&&dg<e&&dg>-e&&db<e&&db>-e; any|=is[k];
+        }
+        for(k=0;k<3;k++) if(is[k]||!any) for(c=0;c<3;c++) q[3*k+c]*=sun[c];
+        for(c=0;c<3;c++) q[9+c]*=all[c];
+        *(float**)(frame+0x4F0)=l->lamp;
+        return;
+    }
+    u64 c=m->corners.count; const u8* other=*(u64*)frame&&*(u64*)(frame+8)==c?*(const u8**)frame:0;
+    if(!n->room||!c||m->colours.count!=c||(*(u64*)frame&&!other)) return;
+    u64 s=0,z=0; int have=0; u32 v=n->version;
+    for(u32 i=0;i<n->many;i++){ const Known* w=&n->known[i]; if(w->count!=c||w->town!=on) continue;
+        if(!have){ s=some(some(c,m->corners.at,c*6),m->colours.at,c*4); s^=s>>32; z=some(c,m->colours.at,c*4); z^=z>>32; have=1; }
+        if(w->sum!=(w->kind&256?z:s)) continue;
+        if(w->kind&1536){                                               // both with the same view in them, so one tells where the other is
+            const float* x=*(float**)(frame+0x4D8);
+            if(x){ Follow* f=&n->follow[w->kind&512?0:1+(n->follow[0].all&3)]; for(int k=0;k<16;k++) f->at[k]=x[k]; f->count++; if(w->kind&1024) n->follow[0].all++; }
+            if(w->kind&2048) return;
+        }
+        u8* to=n->room+w->room*4ull;
+        // Mac Anu at Christmas: the game brings colours of its own for the winter sky, and those are what day and night go by. Few corners, so made each time
+        if(other&&on==1){ make(to,other,m,n,w); n->made[i]=0; }
+        else if(n->made[i]!=v){ make(to,m->colours.at,m,n,w); n->made[i]=v; }
+        if(other&&on!=1){ u8* x=n->mixed+w->room*4ull; for(u64 k=0;k<c*4;k++) x[k]=to[k]<other[k]?to[k]:other[k]; to=x; }
+        *(u8**)frame=to; *(u64*)(frame+8)=c; n->seen++;
+        return;
+    }
+}
+__asm__(
+".intel_syntax noprefix\n"
+".section .text.0,\"ax\"\n"
+"start: .long colours-start, glare-start, table-start, 0\n"
+".balign 16\n"
+// in place of movss xmm0,[rax+4], where every way through the function that draws a part of a model comes together: r15 = the part
+"colours: sub rsp,0xA0\n"
+" mov [rsp+0x20],rax\n mov [rsp+0x28],rcx\n mov [rsp+0x30],rdx\n mov [rsp+0x38],r8\n mov [rsp+0x40],r9\n mov [rsp+0x48],r10\n mov [rsp+0x90],r11\n"
+" movups [rsp+0x50],xmm1\n movups [rsp+0x60],xmm2\n movups [rsp+0x70],xmm3\n movups [rsp+0x80],xmm4\n"
+" mov rcx,[rip+notes]\n mov rdx,rbp\n mov r8,r15\n call picture\n"
+" movups xmm1,[rsp+0x50]\n movups xmm2,[rsp+0x60]\n movups xmm3,[rsp+0x70]\n movups xmm4,[rsp+0x80]\n"
+" mov rax,[rsp+0x20]\n mov rcx,[rsp+0x28]\n mov rdx,[rsp+0x30]\n mov r8,[rsp+0x38]\n mov r9,[rsp+0x40]\n mov r10,[rsp+0x48]\n mov r11,[rsp+0x90]\n"
+" add rsp,0xA0\n movss xmm0,dword ptr [rax+4]\n jmp [rip+colours_back]\n"
+// in place of cmp dword ptr [rdi+398h],1: whether the sun's glare is drawn
+"glare: push rax\n mov rax,[rip+notes]\n cmp dword ptr [rax+0x24],0\n pop rax\n jne 1f\n cmp dword ptr [rdi+0x398],1\n"
+"1: jmp [rip+glare_back]\n"
+".balign 8\n"
+"table: \nnotes: .quad 0\ncolours_back: .quad 0\nglare_back: .quad 0\n"
+".text\n.att_syntax\n");
+_Static_assert(__builtin_offsetof(Notes,glare)==0x24,"glare");
+_Static_assert(__builtin_offsetof(Notes,made)-__builtin_offsetof(Notes,all)==sizeof(((Ready*)0)->data),"ready");

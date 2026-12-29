@@ -1,0 +1,56 @@
+# Root Town - Weather and Time
+
+A [ChaosGate](https://github.com/dotChaosGate/ChaosGate) plugin for .hack//Epitaph. It gives the root towns weather, and day and night, on your own screen.
+
+- **Day and night:** a day and a night last 4 hours each, with half an hour of dusk and of dawn between them. At night the shops, the lamps and some windows light up. Λ Carmina Gadelica stays at night, as it always was.
+- **Weather:** each town has its own, and it changes every half hour or so. Some of it is common, some is rare, and it is meant to be a surprise.
+- **The same for everyone:** all players with the plugin see the same sky at the same time.
+- **Δ Mac Anu's clock tower** shows the town's own time and strikes at its noon.
+- While Δ Mac Anu has its Christmas town, it gets winter weather.
+
+It also leaves out the white flash over the whole screen in areas with thunder, and the pale haze on far houses in the root towns.
+
+## Options
+
+They are in the plugin's settings, and on the AddOns page if you have the [AddOns Menu](https://github.com/Iziksquirel/AddOnsMenu) plugin.
+
+- **Weather:** everything in the root towns on or off.
+- **Constellations:** the element symbols that sometimes show up in Λ Carmina Gadelica's sky.
+- **Thunder flash:** the game's white flash in areas with thunder. It is off unless you turn it on.
+- **Back to default**
+
+## What it changes, and what it doesn't
+
+- Only what you see and hear. Nobody else sees it, unless they have the plugin too.
+- Nothing is sent or received, nothing is automated, and no login data or server address is read. The weather is worked out from your PC's clock.
+- No game files are changed, and none are included. The sounds and the moon are made by the plugin itself. The places of windows and lamps were measured in the game's town models.
+- The sounds are as loud as the game's own effects are set.
+
+## How it works
+
+Instructions are replaced with `GameMemory.PatchCode` by jumps to blocks written with `GameMemory.WriteCodeCave`. Turning the plugin off restores all of them.
+
+- **Sky, clouds, rain and lights** are triangles that the game draws in its own world, so houses stand in front of them. [`sky.asm`](dev/sky.asm) hands them to the game.
+- **Colours of the hour:** the game works out the colours of a town anew for each picture. [`tone.c`](dev/tone.c) gives it other ones for the town's own parts, and a dimmer light for people.
+- **When:** `Clock.cs` and `Weather.cs` work out the hour and the weather from the time alone. Reading them spoils the surprise.
+- [`build.py`](dev/build.py) puts the machine code of both files into `SkyCode.cs` and `ToneCode.cs`. `python3 dev/build.py check` compares it with what is there.
+- [`test`](test/Test.cs) checks the clock, the weather and that what is drawn always fits.
+
+Made for client 0.1.825a. It is added only if the game code it relies on is exactly as in that version. After a game update it does nothing until it is updated, and says so. If a town looks different for an event, it stays as the game draws it.
+
+## Build
+
+With the .NET 8 SDK, against a ChaosGate checkout or an install:
+
+```
+dotnet build RootTownWeather -c Release -p:ChaosGateRepo=<full path to a ChaosGate checkout>
+dotnet build RootTownWeather -c Release -p:ChaosGateFramework=<ChaosGate install>\framework
+```
+
+The test takes the same option: `dotnet run --project test -p:ChaosGateFramework=<ChaosGate install>\framework`
+
+Written with AI (Claude).
+
+## License
+
+[MIT](LICENSE)
