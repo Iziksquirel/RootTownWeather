@@ -285,7 +285,7 @@ public sealed partial class Sky
     // Big fluffy clouds around Fort Ouph, each a heap of round soft puffs, white on top and blue underneath: a slow ring of them while it snows in Dun Loireag, and in the wind
     // smaller ones that fly past on both sides. The islands around the fort reach 21,250 out, and a flat puff that touches one is cut in two by its wall. So all of them fly behind the islands
     private const int Heaps = 24, HeapPuffs = 6, PuffSides = 9;
-    public const int PuffCorners = 12 * HeapPuffs * PuffSides * 15, SeaCorners = SeaAcross * SeaRings * 6;
+    public const int PuffCorners = 12 * HeapPuffs * PuffSides * 15, SeaCorners = 12000;
     public const float HeapsFrom = 24300;
     private void Puffs(Town town, Camera camera, double time, float much, Vector3 lit, Vector3 shade, bool race = false)
     {
@@ -334,21 +334,81 @@ public sealed partial class Sky
     }
     private static float Ease(float u) => u * u * (3 - 2 * u);
 
-    // While Dun Loireag lies in fog: a smooth white sea of it below the fort, out to the horizon
-    private const int SeaAcross = 48, SeaRings = 8;
+    // While Dun Loireag lies in fog: a sea of it below the fort, out to the horizon, that heaves slowly. A flat one cut the islands off in a hard line, so round
+    // each island it also climbs up the walls and gets thinner on the way
+    private const int SeaAcross = 88, SeaRings = 28, HazeSides = 28, HazeRows = 4;
+    private static readonly (Vector2 From, Vector2 To)[] Bridges = [(new(0, -7725), new(0, 6562)), (new(-6562, 0), new(6562, 0)), (new(0, 6562), new(-5028, 9472)), (new(0, 6562), new(5028, 9472)), (new(-5028, 9472), new(-5050, 3800)), (new(5028, 9472), new(5050, 3800)),
+        (new(-5050, 3800), new(-6562, 0)), (new(5050, 3800), new(6562, 0)), (new(-6562, 0), new(-3500, -5600)), (new(6562, 0), new(3500, -5600)), (new(-3500, -5600), new(0, -7725)), (new(3500, -5600), new(0, -7725)),
+        (new(-12625, 9625), new(-13875, 3750)), (new(11469, 10969), new(13281, 5272)), (new(-2750, -15750), new(3285, -15204))];
+    private static float Off(Vector2 at, Vector2 from, Vector2 to) => Vector2.Distance(at, from + (to - from) * Math.Clamp(Vector2.Dot(at - from, to - from) / (to - from).LengthSquared(), 0, 1));
+    // each corner belongs to up to six triangles, and is worked out only once
+    private readonly Corner?[] seaDone = new Corner?[(SeaRings + 1) * SeaAcross], hazeDone = new Corner?[(HazeRows + 1) * HazeSides];
     private void Sea(Town town, Camera camera, double time, float much, Vector3 colour)
     {
-        var drift = (float)(time * 0.006 % 1000);
-        Corner C(int ring, int k)
+        var (drift, slow) = ((float)(time * 0.030 % 1000), (float)(time * 0.012 % 1000));
+        // how high the fog stands at a place, -1 to 1: long swells with smaller ones on them; the small ones end far out, where they would only flicker
+        float Swell(float x, float y, float far) => 0.75f * Noise(new Vector3(x / 1500 + drift, y / 1150, slow)) + 0.45f * Noise(new Vector3(y / 640 - drift, x / 720 + 3, slow + 7)) * (1 - Ease(Math.Clamp(far / 12000, 0, 1)));
+        // at night the swells need more of a difference to be seen
+        var (hollow, crest) = (float.Lerp(0.56f, 0.74f, colour.X / 0.82f), float.Lerp(1.34f, 1.10f, colour.X / 0.82f));
+        (float High, Vector3 Colour) Fog(float x, float y)
         {
-            var (sin, cos) = MathF.SinCos(k % SeaAcross * MathF.Tau / SeaAcross);
-            var u = ring / (float)SeaRings;
-            var far = 25500 * MathF.Pow(u, 1.5f);
-            var wave = Noise(new Vector3(cos * far / 4200 + drift, sin * far / 4200, drift * 0.4f));
-            return At(new(cos * far, sin * far, town.CloudSea + 60 * wave), colour * (0.90f + 0.17f * wave + 0.12f * u), much * (ring == SeaRings ? 0.55f : 0.97f));
+            var far = MathF.Sqrt(x * x + y * y);
+            var high = Swell(x, y, far);
+            // the side of a swell that looks to the light is brighter, the other one and the hollows are bluer
+            var lit = Math.Clamp(0.5f + 0.55f * high + 0.7f * (high - Swell(x + 300, y + 300, far)), 0, 1);
+            return (town.CloudSea + 95 * high, Vector3.Lerp(colour * new Vector3(hollow, hollow + 0.05f, hollow + 0.13f), colour * crest, float.Lerp(lit, 0.75f, Ease(Math.Clamp((far - 11000) / 14000, 0, 1)))));
+        }
+        Array.Clear(seaDone);
+        Corner C(int ring, int k) => seaDone[ring * SeaAcross + k % SeaAcross] ??= SeaCorner(ring, k);
+        Corner SeaCorner(int ring, int k)
+        {
+            var (sin, cos) = MathF.SinCos((k % SeaAcross + 0.5f * (ring & 1)) * MathF.Tau / SeaAcross);
+            var far = 25500 * MathF.Pow(ring / (float)SeaRings, 1.55f);
+            var (high, tone) = Fog(cos * far, sin * far);
+            return At(new(cos * far, sin * far, high), tone, much * (ring == SeaRings ? 0 : ring == SeaRings - 1 ? 0.8f : 0.99f));
         }
         for (var ring = SeaRings - 1; ring >= 0; ring--)
-            for (var k = 0; k < SeaAcross; k++) Four(C(ring, k), C(ring + 1, k), C(ring + 1, k + 1), C(ring, k + 1));
+            for (var k = 0; k < SeaAcross; k++)
+            {
+                var (sin, cos) = MathF.SinCos((k + 0.5f) * MathF.Tau / SeaAcross);
+                var far = 25500 * MathF.Pow((ring + 0.5f) / SeaRings, 1.55f);
+                if (camera.Sees(new(cos * far, sin * far, town.CloudSea), 1100 + far * 0.06f)) Four(C(ring, k), C(ring + 1, k), C(ring + 1, k + 1), C(ring, k + 1));
+            }
+        // the far ones first, and of each only the side towards the camera, as the island itself hides the other
+        var eye = new Vector2(camera.Eye.X, camera.Eye.Y);
+        Span<(float Far, int Index)> order = stackalloc (float, int)[Islands.Length];
+        for (var i = 0; i < Islands.Length; i++) order[i] = (-Vector2.Distance(eye, new(Islands[i].X, Islands[i].Y)), i);
+        order.Sort();
+        foreach (var (away, i) in order)
+        {
+            var (x, y, wide) = (Islands[i].X, Islands[i].Y, Islands[i].Z);
+            if (wide < 1500 || !camera.Sees(new(x, y, town.CloudSea), wide + 1300)) continue;    // the small ones are only bridges
+            // never above the horizon as seen from here, or the haze itself would stand before the sky
+            var most = Math.Clamp((camera.Eye.Z - town.CloudSea) * (1 + away / 25500) - 130, 150, 900);
+            Array.Clear(hazeDone);
+            Corner H(int row, int k) => hazeDone[row * HazeSides + k % HazeSides] ??= HazeCorner(row, k % HazeSides);
+            Corner HazeCorner(int row, int k)
+            {
+                var (sin, cos) = MathF.SinCos(k * MathF.Tau / HazeSides);
+                // it climbs higher in some places than in others, and that changes slowly
+                var climb = 1 + 0.45f * Noise(new Vector3(cos * 1.9f + i, sin * 1.9f, slow * 2 + i * 0.7f));
+                var (off, up, thick) = row switch { 0 => (1300f, 110f, 0f), 1 => (640f, 140f, 0.86f), 2 => (340f, 200f, 0.92f), 3 => (210f, 340f, 0.52f), _ => (150f, 640f, 0f) };
+                var (ex, ey) = (x + cos * (wide + off), y + sin * (wide + off));
+                var (high, tone) = Fog(ex, ey);
+                // where a bridge goes off it stays low, as it would cut the bridge in two
+                var here = eye - new Vector2(ex, ey);    // thin where it is seen from the side, or its own outline would show before the sea
+                var side = Ease(Math.Clamp((cos * here.X + sin * here.Y) / MathF.Max(1, here.Length()) / 0.45f + 0.5f, 0, 1));
+                var free = 9999f;
+                foreach (var (from, to) in Bridges) free = MathF.Min(free, Off(new(ex, ey), from, to));
+                return At(new(ex, ey, high + MathF.Min(up * climb, most * up / 640)), tone, much * thick * side * Ease(Math.Clamp((free - 500) / 700, 0, 1)));
+            }
+            for (var k = 0; k < HazeSides; k++)
+            {
+                var (sin, cos) = MathF.SinCos((k + 0.5f) * MathF.Tau / HazeSides);
+                if (-away > wide + 400 && cos * (eye.X - x) + sin * (eye.Y - y) < -0.25f * -away) continue;
+                for (var row = 0; row < HazeRows; row++) Four(H(row, k), H(row, k + 1), H(row + 1, k + 1), H(row + 1, k));
+            }
+        }
     }
 
     // Three curtains of light, one behind the other, waving slowly: green at the foot, violet at the top

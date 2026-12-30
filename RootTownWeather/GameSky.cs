@@ -57,17 +57,19 @@ public sealed record Camera
 /// </summary>
 internal sealed unsafe class GameSky : IDisposable
 {
-    private const string NotesKey = "ChaosGate.RootTownWeather.3";      // a new number whenever the notes change
-    private const int Town = 0, Seen = 4, Object = 8, Live = 0x14, Hung = 0x18, Call = 0x20, Busy = 0x28, NotesSize = 0x40, RoomSize = 0xC0000, Rooms = 8, OwnAddresses = 3;
+    private const string NotesKey = "ChaosGate.RootTownWeather.4";      // a new number whenever the notes change
+    private const int Town = 0, Seen = 4, Object = 8, Bright = 0x10, Live = 0x14, Hung = 0x18, Call = 0x20, Busy = 0x28, NotesSize = 0x40, RoomSize = 0xC0000, Rooms = 8, OwnAddresses = 3;
     private const int TownNumber = 0x7C80, View = 0x7A08;
     // Mac Anu: whether its Christmas version is up; its light bulbs (32 bytes each); the chests around the snowman (0x50 bytes each)
     private const int Winter = 0x7C82, BulbsAt = 0x6EF0, GiftsAt = 0x6E88, Golden = 4;
     /// <summary>The most corners that fit: the game takes 8,190 in one list, and this uses three.</summary>
     public const int List = 8190, Most = 3 * List;
     // The table in dev/sky.asm: 0 = the notes, else a game address
-    private static readonly long[] Table = [0, 0x140C0EBC0, 0x141522958, 0x141522960, 0x140602980, SkyCode.Back, 0x140613CF0, 0x14027A0F0];
+    private static readonly long[] Table = [0, 0x140C0EBC0, 0x141522958, 0x141522960, 0x140602980, SkyCode.Back, 0x140613CF0, SkyCode.ShineBack, 0x14027A0F0];
 
-    private CodePatch? _patch;
+    private const int Mark = 0x594B53;                                  // MARK in dev/sky.asm
+
+    private CodePatch? _patch, _shine;
     private byte* _notes;
     private int _room;
     private uint _seen;
@@ -119,7 +121,14 @@ internal sealed unsafe class GameSky : IDisposable
         jump[0] = 0xE9;
         BinaryPrimitives.WriteInt32LittleEndian(jump.AsSpan(1), checked((int)(cave + BinaryPrimitives.ReadInt32LittleEndian(code) - (from + 5))));
         _patch = mem.PatchCode(from, old, jump);
-        return _patch == null ? "not changed" : "added";
+        if (_patch == null) return "not changed";
+        // Only next to Inkwell does this one make a difference, so the rest works without it
+        (from, old) = (Real(SkyCode.Shine), new byte[SkyCode.ShineWas.Length]);
+        if (mem.ReadBytes(from, old) != old.Length || !old.AsSpan().SequenceEqual(SkyCode.ShineWas)) return "added, but Inkwell's glow stays on the sky";
+        jump = [0xE9, 0, 0, 0, 0];
+        BinaryPrimitives.WriteInt32LittleEndian(jump.AsSpan(1), checked((int)(cave + BinaryPrimitives.ReadInt32LittleEndian(code.AsSpan(8)) - (from + 5))));
+        _shine = mem.PatchCode(from, old[..5], jump);
+        return _shine == null ? "added, but Inkwell's glow stays on the sky" : "added";
     }
 
     /// <summary>The root town that the game is drawing right now (3 = Carmina Gadelica) and its camera, or 0. Call it every frame.</summary>
@@ -202,10 +211,11 @@ internal sealed unsafe class GameSky : IDisposable
         return (bulbs, chests, gold);
     }
 
-    /// <summary>Hangs triangles in that town, the first ones behind. Call it every frame; step: the one they are made for (Step now, or the next). It ends by itself ten of the game's pictures after the last call.</summary>
-    public void Hang(int town, ReadOnlySpan<Corner> corners, uint step)
+    /// <summary>Hangs triangles in that town, the first ones behind. Bright: the sky is, so with Inkwell on none of them is to be a source of glow. Call it every frame; step: the one they are made for (Step now, or the next). It ends by itself ten of the game's pictures after the last call.</summary>
+    public void Hang(int town, ReadOnlySpan<Corner> corners, uint step, bool bright)
     {
         if (!Works) return;
+        Volatile.Write(ref *(int*)(_notes + Bright), bright ? Mark : 0);
         _hungFor = step;                                                 // the step they were made for, even if the game went on meanwhile
         if (corners.Length == 0 || corners.Length > Most || corners.Length % 3 != 0) { TakeDown(); return; }
         var start = _notes + NotesSize + _room * RoomSize;               // the game may still be drawing the ones before
@@ -235,7 +245,8 @@ internal sealed unsafe class GameSky : IDisposable
     {
         Await(null);
         TakeDown();
+        _shine?.Dispose();
         _patch?.Dispose();
-        _patch = null;
+        _shine = _patch = null;
     }
 }

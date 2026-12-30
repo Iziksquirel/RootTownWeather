@@ -100,7 +100,7 @@ internal sealed unsafe class Tone : IDisposable
         }
         Volatile.Write(ref *(int*)(_notes + Many), ToneCode.Parts.Length);
         var block = (byte[])ToneCode.Code.Clone();
-        var table = BinaryPrimitives.ReadInt32LittleEndian(block.AsSpan(8));
+        var table = BinaryPrimitives.ReadInt32LittleEndian(block.AsSpan(4 * ToneCode.Sites.Length));
         BinaryPrimitives.WriteInt64LittleEndian(block.AsSpan(table), (nint)_notes);
         for (var i = 0; i < ToneCode.Sites.Length; i++) BinaryPrimitives.WriteInt64LittleEndian(block.AsSpan(table + 8 + 8 * i), Real(ToneCode.Sites[i].Back));
         var cave = mem.WriteCodeCave("roottownweather-tone", block.Length, _ => block);

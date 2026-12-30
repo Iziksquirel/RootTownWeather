@@ -1,10 +1,17 @@
 // The time of day in a root town: runs inside the game (client 0.1.825a), in place of a few of its instructions. Built by build_tone.py into ../src/ToneCode.cs.
 // The game works out the colour of every corner anew for each picture. While On names a town, the corners of that town's own models get other
-// colours from here, made from the ones the game has just read; the game's own memory of the town is never changed. Two places, both behind the
+// colours from here, made from the ones the game has just read; the game's own memory of the town is never changed. The first two places are behind the
 // ones of another addon's night around one spot, so the two can be in at once: the darker of the two colours counts.
+// Two more places are there for Inkwell (ChaosGate's cel shading). It brightens and shades the colours after the game's light on them, a dark colour more than a
+// bright one, and shades people by the light that was worked out for them, not by what another addon puts in its place. So the day's colours go through the
+// light and become the night's after it, and the light on people is dimmed where it is made. Without Inkwell all of it comes to the same.
+#include <emmintrin.h>
 typedef unsigned char u8; typedef unsigned short u16; typedef unsigned int u32; typedef unsigned long long u64; typedef short i16;
 #define ENTRIES 640
 #define LAMPS 1024
+#define ROOM 912612                                                       // bytes of room and of mixed (ToneCode.RoomSize; build_tone.py checks it)
+#define PUT (*(u8**)(frame+0x440))                                      // 8 bytes of the frame that the game leaves alone: the colours to come after the light, 0 = none
+#define LIGHT (*(float**)(frame+0x4F0))
 typedef struct { u32 count, room; u64 sum; u16 town, kind; u16 glow, glows; float at[3], unit; } Known;   // a part of a town: corners, where its colours go, how to know it, which town and tint (+256: it moves, so it is known by its colours alone), its first lamp (0 = none) and how many, where it stands, what one of its numbers is
 typedef struct { float at[3], box, radius, colour[3]; } Glow;           // a lamp: where in the town, how far to each side at most (0 = all round; so a shop's lamp stays inside), how far it shines, its colour
 typedef struct { float lamp[21]; float pad[3]; } Lamp;                  // the light on a person: 3 directions, 3 colours, the light from all sides
@@ -50,13 +57,38 @@ __attribute__((noinline,optimize("Os"))) static void make(u8* to,const u8* day,c
         to[3]=(u8)(day[3]*(w->kind&15?t[3]:1)+.5f);
     }
 }
-// frame = that of the game's function, m = the part it draws
-__attribute__((ms_abi,used,section(".text.a"))) void picture(Notes* n,u8* frame,const Part* m){
-    u32 on=*(volatile u32*)&n->on; if(!on) return;                          // only the plugin turns it on, when the game says that it draws a root town: fields have some of the same parts, so these can't tell
+// q = three colours of light and the one from all sides
+__attribute__((noinline,optimize("Os"))) static int suns(const Notes* n,const float* q,const float* by,char* is){      // which of them is the sun; by: what it was multiplied with
+    int any=0; for(int k=0;k<3;k++,q+=3){
+        float r=q[0]/by[0],dg=q[1]/by[1]-r*n->is[0],db=q[2]/by[2]-r*n->is[1],e=r*.03f;
+        any|=is[k]=r>0&&dg<e&&dg>-e&&db<e&&db>-e;
+    }
+    return any;
+}
+static const float One[3]={1,1,1};
+// in the function that works out the light where a person stands (0x140FD4A20), at its end
+__attribute__((ms_abi,used,optimize("Os"),section(".text.a"))) void light(Notes* n,float* l){
+    if(!*(volatile u32*)&n->on) return;
+    float* q=l+9; char is[3]; int any=suns(n,q,One,is);
+    for(int k=0;k<3;k++) if(is[k]||!any) for(int c=0;c<3;c++) q[3*k+c]*=n->sun[c];                       // the lamps of the shops stay as they are
+    for(int c=0;c<3;c++) q[9+c]*=n->all[c];
+}
+// after the light on the corners: frame+0x288 = their colours, 4 numbers each
+__attribute__((ms_abi,used,section(".text.a"))) void after(Notes* n,u8* frame){
     // the game's own haze on what is far away. It keeps the colour of the day, so at night the far houses were white and the water before them was not.
     // Bit 18 of how the part is drawn: with haze. Only that: how much haze goes the other way round (255 = none), and without the pointer at +0x520 it is 0, so all is haze (0.7.2)
-    *(u32*)(frame+0x510)&=~(1u<<18);
-    const float* light=*(float**)(frame+0x4F0);
+    if(*(volatile u32*)&n->on) *(u32*)(frame+0x510)&=~(1u<<18);
+    const u8 *to=PUT,*day=*(u8**)frame; u64 c=*(u64*)(frame+8);
+    if(!to||!day||((u64)to-(u64)n->room>=ROOM&&(u64)to-(u64)n->mixed>=ROOM)) return;
+    PUT=0; if(*(u64*)(frame+0x290)!=c) return;
+    float* x=*(float**)(frame+0x288); const __m128i zero=_mm_setzero_si128(); const __m128 one=_mm_set1_ps(1),most=_mm_set1_ps(255);
+    #define FOUR(p) _mm_cvtepi32_ps(_mm_unpacklo_epi16(_mm_unpacklo_epi8(_mm_cvtsi32_si128(*(const int*)(p)),zero),zero))
+    for(;c;c--,x+=4,to+=4,day+=4){ __m128 v=_mm_loadu_ps(x); _mm_storeu_ps(x,_mm_min_ps(_mm_max_ps(v,most),_mm_div_ps(_mm_mul_ps(v,FOUR(to)),_mm_max_ps(FOUR(day),one)))); }
+}
+// frame = that of the game's function, m = the part it draws
+__attribute__((ms_abi,used,optimize("Os"),section(".text.a"))) void picture(Notes* n,u8* frame,const Part* m){
+    PUT=0; u32 on=*(volatile u32*)&n->on; if(!on) return;                          // only the plugin turns it on, when the game says that it draws a root town: fields have some of the same parts, so these can't tell
+    const float* light=LIGHT;
     // the presents under the snowman have no colours of their own, they are lit like people (or plain grey without a light): known by their corners alone
     const Known* gift=0;
     if(on==1&&m->corners.count&&!m->colours.count&&n->room) for(u32 i=0;i<n->many;i++){ const Known* w=&n->known[i]; if(w->kind==6&&w->count==m->corners.count){ u64 s=some(w->count,m->corners.at,w->count*6ull); s^=s>>32; if(s==w->sum){ gift=w; break; } } }
@@ -64,17 +96,15 @@ __attribute__((ms_abi,used,section(".text.a"))) void picture(Notes* n,u8* frame,
         u8* to=n->room+gift->room*4ull; for(u32 i=0;i<gift->count;i++,to+=4){ for(int c=0;c<3;c++){ float v=128*n->tint[6][c]+.5f; to[c]=v>255?255:(u8)v; } to[3]=128; }
         *(u8**)frame=n->room+gift->room*4ull; *(u64*)(frame+8)=gift->count; n->seen++; return;
     }
-    if(light){
-        Lamp* l=&n->lamps[__sync_fetch_and_add(&n->next,1)%LAMPS]; int any=0,k,c; const float *sun=gift?n->tint[6]:n->sun,*all=gift?n->tint[6]:n->all;
+    if(light){                                                          // dimmed already, see above; only the presents have a light of their own
+        if(!gift) return;
+        Lamp* l=&n->lamps[__sync_fetch_and_add(&n->next,1)%LAMPS]; int k,c; const float* t=n->tint[6];
         for(k=0;k<21;k++) l->lamp[k]=light[k];
-        float* q=l->lamp+9; char is[3];
-        for(k=0;k<3;k++){                                               // the lamps of the shops stay as they are
-            float r=q[3*k],dg=q[3*k+1]-r*n->is[0],db=q[3*k+2]-r*n->is[1],e=r*.03f;
-            is[k]=r>0&&dg<e&&dg>-e&&db<e&&db>-e; any|=is[k];
-        }
-        for(k=0;k<3;k++) if(is[k]||!any) for(c=0;c<3;c++) q[3*k+c]*=sun[c];
-        for(c=0;c<3;c++) q[9+c]*=all[c];
-        *(float**)(frame+0x4F0)=l->lamp;
+        float* q=l->lamp+9; char is[3]; for(c=0;c<3;c++) if(n->sun[c]<.001f||n->all[c]<.001f) return;
+        int any=suns(n,q,n->sun,is);
+        for(k=0;k<3;k++) if(is[k]||!any) for(c=0;c<3;c++) q[3*k+c]*=t[c]/n->sun[c];
+        for(c=0;c<3;c++) q[9+c]*=t[c]/n->all[c];
+        LIGHT=l->lamp; const float** own=(const float**)(frame+0x458); if(*own==light) *own=l->lamp;       // the caller's rsi, which Inkwell goes by
         return;
     }
     u64 c=m->corners.count; const u8* other=*(u64*)frame&&*(u64*)(frame+8)==c?*(const u8**)frame:0;
@@ -93,14 +123,14 @@ __attribute__((ms_abi,used,section(".text.a"))) void picture(Notes* n,u8* frame,
         if(other&&on==1){ make(to,other,m,n,w); n->made[i]=0; }
         else if(n->made[i]!=v){ make(to,m->colours.at,m,n,w); n->made[i]=v; }
         if(other&&on!=1){ u8* x=n->mixed+w->room*4ull; for(u64 k=0;k<c*4;k++) x[k]=to[k]<other[k]?to[k]:other[k]; to=x; }
-        *(u8**)frame=to; *(u64*)(frame+8)=c; n->seen++;
+        PUT=to; *(const u8**)frame=other&&on==1?other:m->colours.at; *(u64*)(frame+8)=c; n->seen++;
         return;
     }
 }
 __asm__(
 ".intel_syntax noprefix\n"
 ".section .text.0,\"ax\"\n"
-"start: .long colours-start, glare-start, table-start, 0\n"
+"start: .long colours-start, glare-start, after_-start, light_-start, table-start\n"
 ".balign 16\n"
 // in place of movss xmm0,[rax+4], where every way through the function that draws a part of a model comes together: r15 = the part
 "colours: sub rsp,0xA0\n"
@@ -113,7 +143,11 @@ __asm__(
 // in place of cmp dword ptr [rdi+398h],1: whether the sun's glare is drawn
 "glare: push rax\n mov rax,[rip+notes]\n cmp dword ptr [rax+0x24],0\n pop rax\n jne 1f\n cmp dword ptr [rdi+0x398],1\n"
 "1: jmp [rip+glare_back]\n"
+// in place of lea rcx,[rbp+0ACh], where the colours after the light come together again; rax is in use
+"after_: sub rsp,0x30\n mov [rsp+0x20],rax\n mov rcx,[rip+notes]\n mov rdx,rbp\n call after\n mov rax,[rsp+0x20]\n add rsp,0x30\n lea rcx,[rbp+0xAC]\n jmp [rip+after_back]\n"
+// in place of movaps xmm7,[rsp+90h], where the light on a person is done; rax = that light, and the function's answer
+"light_: sub rsp,0x30\n mov [rsp+0x20],rax\n mov rcx,[rip+notes]\n mov rdx,rax\n call light\n mov rax,[rsp+0x20]\n add rsp,0x30\n movaps xmm7,[rsp+0x90]\n jmp [rip+light_back]\n"
 ".balign 8\n"
-"table: \nnotes: .quad 0\ncolours_back: .quad 0\nglare_back: .quad 0\n"
+"table: \nnotes: .quad 0\ncolours_back: .quad 0\nglare_back: .quad 0\nafter_back: .quad 0\nlight_back: .quad 0\n"
 ".text\n.att_syntax\n");
 _Static_assert(__builtin_offsetof(Notes,glare)==0x24,"glare");

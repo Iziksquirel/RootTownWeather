@@ -77,7 +77,7 @@ foreach (var (town, look) in new[] { (Towns.FortOuph, Look.Wind), (Towns.FortOup
             {
                 var way = new Vector3(c.X, c.Y, c.Z) - eye;
                 var far = Vector3.Dot(way, seen.Ahead);
-                return c.Colour >> 24 > 0 && far > 0 && MathF.Abs(Vector3.Dot(way, seen.Right)) < far * seen.Wide && MathF.Abs(Vector3.Dot(way, seen.Up)) < far * seen.High;
+                return c.Colour >> 24 > 2 && far > 0 && MathF.Abs(Vector3.Dot(way, seen.Right)) < far * seen.Wide && MathF.Abs(Vector3.Dot(way, seen.Up)) < far * seen.High;
             }).ToHashSet();
         }
         var camera = Turned(i * 0.37f);

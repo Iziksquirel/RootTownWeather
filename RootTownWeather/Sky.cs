@@ -129,15 +129,32 @@ public sealed partial class Sky
     public const int FogCorners = Sheets * Across * Down * 6, MoonGlow = 4 * MoonSides * 6, MeteorCorners = Streams * 36, SignCorners = 900;
     private const int Sheets = 22, Across = 8, Down = 5, MoonSides = 36, Streams = 20, BigStreams = 150, BigCorners = 50 * 36;
 
+    /// <summary>Whether the sky is bright enough to shine over dark houses next to it with Inkwell's soft glow on. Nothing that is hung then is a source of glow.</summary>
+    public bool Bright;
+
+    // Marks the town's own sky for that: a dome before it, one part in 128 thick, so it can't be seen. What is marked is the last thing drawn at a place, however thin
+    private const int VeilAcross = 24, VeilUp = 6, VeilCorners = VeilAcross * VeilUp * 6;
+    private void Veil(Town town, Camera camera)
+    {
+        Corner C(int x, int y) => OnSky(town, camera, Direction((x % VeilAcross) * MathF.Tau / VeilAcross, -0.10f + (MathF.PI / 2 + 0.10f) * y / VeilUp), new(0.70f, 0.75f, 0.82f), 1 / 128f, 0.97f);
+        for (var y = 0; y < VeilUp; y++)
+            for (var x = 0; x < VeilAcross; x++) Four(C(x, y), C(x + 1, y), C(x + 1, y + 1), C(x, y + 1));
+    }
+
     /// <summary>Draws the sky at a time.</summary>
     public void Draw(Town town, Camera camera, double time, Air air, bool signs, double? signSince = null)
     {
         Corners.Clear();
         _lights = 0;
+        Bright = (town.Cycle || town.Festive) && air.Hour.Night < 0.9f;     // the red of dusk is bright until then
         if (town.Canals) Clock(camera, time, air);                        // first, so that fog goes before it
         if (town.Canals) Lights(_ => PolesInWater(town, camera, time, air));
         if (town.Festive) Christmas(town, camera, time, air);
-        else if (town.Cycle) Open(town, camera, time, air);
+        else if (town.Cycle)
+        {
+            if (Bright) Lights(_ => Veil(town, camera));
+            Open(town, camera, time, air);
+        }
         else Night(town, camera, time, air, signs, signSince);
         // Over the limit nothing at all would be drawn. The parts leave each other room, so this is only for the odd moment between two weathers
         if (Corners.Count > GameSkyMost + LightsMost) Corners.RemoveRange(GameSkyMost + LightsMost, Corners.Count - GameSkyMost - LightsMost);

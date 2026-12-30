@@ -161,7 +161,7 @@ public sealed class Plugin : IChaosPlugin
             var step = _game.Step;
             (time, _sky.Step) = _pace.At(step, time);
             _sky.Draw(town, camera, time, AirOf(town, time), _config.Signs);
-            _game.Hang(town.Number, CollectionsMarshal.AsSpan(_sky.Corners), step);
+            _game.Hang(town.Number, CollectionsMarshal.AsSpan(_sky.Corners), step, _sky.Bright);
         }
         catch (Exception e)
         {
@@ -265,7 +265,7 @@ public sealed class Plugin : IChaosPlugin
             var step = _game.Step + 1;
             (time, _sky.Step) = _pace.At(step, time);
             _sky.Draw(town, camera!, time, air, _config.Signs);
-            _game.Hang(town.Number, CollectionsMarshal.AsSpan(_sky.Corners), step);
+            _game.Hang(town.Number, CollectionsMarshal.AsSpan(_sky.Corners), step, _sky.Bright);
         }
         catch (Exception e)
         {

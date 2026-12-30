@@ -6,15 +6,17 @@ default rel
 N_TOWN  equ 0x00                        ; the town to draw in, as the game counts them (3 = Carmina Gadelica), 0 = none
 N_SEEN  equ 0x04                        ; goes up with every picture of any root town
 N_OBJECT equ 0x08                       ; the town's object, as of that picture
+N_BRIGHT equ 0x10                       ; what each list is marked with while the sky is bright, else 0
 N_LIVE  equ 0x14                        ; pictures for which the triangles are still drawn; the plugin keeps it up
 N_CANDLE equ 0x18                       ; how many triangles each of the four lists has, drawn one after the other (dwords), at +10h the step they are made for (as N_SEEN counts), at +20h their corners
 N_CALL  equ 0x20                        ; what to call once, before the first picture of a town: the plugin then hangs its triangles right away. 0 = nothing
 N_BUSY  equ 0x28                        ; not 0 while that is running
 ; A corner (20h bytes): x, y, z in the world as of that step, colour (red, green, blue, alpha; alpha 80h covers all), and how far it has moved since the step before (x, y, z, 0).
-        dd sky, table - $$              ; offsets for the plugin
+        dd sky, table - $$, shine       ; offsets for the plugin
         align 16
 ; In the middle of what a root town draws: r8 = the town, rbp = the game's frame, its drawing list at +670h, its view x projection at [+F88h].
 ; Not at the end of the same function, so that another addon can hang something there.
+MARK    equ 0x594B53                    ; "SKY"
 W       equ 0x20
 L       equ 0x30                        ; the finished list: capacity, pointer, count
 sky:    push rax
@@ -134,6 +136,9 @@ hang:   mov rax, [notes]
         mov word [rdi+0x6C], 0xFF00
         mov word [rdi+0x70], 0x0201     ; triangles
         mov byte [rdi+0x88], 2
+        mov rax, [notes]
+        mov eax, [rax+N_BRIGHT]
+        mov [rdi+0x63], eax             ; the colour of the haze, which the game reads only with bit 0 of the byte before set
         test r12, r12
         jz .full
         xor edx, edx
@@ -321,6 +326,16 @@ last:   push rbx
         pop rbx
         jmp [drop_lights]
 
+; Where the game hands a list on to be drawn: rdx = its entry, eax = how the shader is to draw it, ecx = goes to [rbp+4F0h]. The game's shader has no use for bit 31. With Inkwell on
+; ChaosGate takes it for "no source of glow", so the bright sky doesn't shine over the houses before it. Any thread; only eax may change
+shine:  cmp dword [rdx+0x63], MARK
+        jne .as
+        test byte [rdx+0x62], 1
+        jnz .as
+        or eax, 0x80000000
+.as:    mov [rbp+0x4F0], ecx            ; what was here
+        jmp [shine_back]
+
 ; Gives memory back to the game's heap. rcx = memory
 free:   push rbx
         sub rsp, 0x20
@@ -350,6 +365,7 @@ heap_free:      dq 0
 draw_world:     dq 0
 town_back:      dq 0
 camera:         dq 0
+shine_back:     dq 0
 again:
 drop_lights:    dq 0
                 dq 0x28, 8, last-$$, move-$$, move-$$   ; the plugin adds where the block is to the last three

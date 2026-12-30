@@ -51,6 +51,7 @@ public sealed partial class Sky
             draw(room);
             _parts.Add((place, from, Corners.Count - from));
         }
+        if (Bright) Part(-1, VeilCorners, VeilCorners, _ => Veil(town, camera));
         if (night > 0.02f) Part(12, GateCorners, GateCorners, _ => GateLight(town, camera, time, night, MathF.Min(1, thick)));
         if (night > 0.05f)
         {

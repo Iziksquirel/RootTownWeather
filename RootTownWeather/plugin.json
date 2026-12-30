@@ -2,7 +2,7 @@
   "InternalName": "RootTownWeather",
   "Name": "Root Town - Weather and Time",
   "Author": "Izik",
-  "Version": "1.0.1",
+  "Version": "1.0.2",
   "Description": "Weather, day and night for the root towns, only on your own screen. A day and a night last 4 hours each with dusk and dawn between them, and everyone with the plugin sees the same sky at the same time. A digital clock under the map shows the towns' time, your local time or the server's. Also turns off the white screen flash in areas with thunder.",
   "Assembly": "RootTownWeather.dll",
   "Tags": [
@@ -10,5 +10,5 @@
     "visuals"
   ],
   "ApiLevel": 16,
-  "Changelog": "1.0.1: a digital clock under the map shows The World Time (TWT, the root towns' own time), your Local Time or the Server Time (US Eastern), wherever you are. Some places are too much for it. It hides together with the map, and it can be turned off in the settings. Rain, snow and leaves are spread over the whole town instead of only falling around you, and they move evenly. Mac Anu's bell is louder than the music and strikes every six hours of the town's time. The wooden poles in Mac Anu's canals go on down into the water, and there is a little more weather to find."
+  "Changelog": "1.0.2: works with Inkwell: its sunlight and shade are there in the root towns too, day and night go with it, people are as dark at night as without it, and its soft glow no longer lays white bands from the bright sky over the houses. The sea of fog below Fort Ouph is softer: it heaves slowly, and thin haze climbs up the islands instead of a hard line. 1.0.1: a digital clock under the map shows The World Time (TWT, the root towns' own time), your Local Time or the Server Time (US Eastern), wherever you are. Some places are too much for it. It hides together with the map, and it can be turned off in the settings. Rain, snow and leaves are spread over the whole town instead of only falling around you, and they move evenly. Mac Anu's bell is louder than the music and strikes every six hours of the town's time. The wooden poles in Mac Anu's canals go on down into the water, and there is a little more weather to find."
 }
