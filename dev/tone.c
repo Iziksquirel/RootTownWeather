@@ -9,7 +9,6 @@ typedef struct { u32 count, room; u64 sum; u16 town, kind; u16 glow, glows; floa
 typedef struct { float at[3], box, radius, colour[3]; } Glow;           // a lamp: where in the town, how far to each side at most (0 = all round; so a shop's lamp stays inside), how far it shines, its colour
 typedef struct { float lamp[21]; float pad[3]; } Lamp;                  // the light on a person: 3 directions, 3 colours, the light from all sides
 typedef struct { volatile u32 count,all; u32 none[2]; float at[16]; } Follow;    // where the game has just drawn a part
-typedef struct { u32 town, glare; float data[4*3+16*4+8*4+48*8]; } Ready;     // what On and the rest get when the game begins to draw that town: all to glow
 typedef struct {                                                        // shared with the plugin (src/Tone.cs)
     u32 on, next;                                                       // the town, 0 = none; goes round Lamp
     volatile u32 version, seen;                                         // the plugin raises it after a change (never 0); goes up with every part that was changed
@@ -23,7 +22,6 @@ typedef struct {                                                        // share
     Known known[ENTRIES];
     Lamp lamps[LAMPS];
     Follow follow[5];                                                   // the first: a part that stands still (Known.kind has 512; all = how many of the others so far); then the last four drawn of what moves (1024): the airship, the gondolas. 2048: no other colours, only this
-    volatile u32 armed, none; u8 few[1024]; Ready ready[4];             // 1 = the player is in no root town: the first known part that is drawn turns its town on. few: a bit for each count of corners that a known part has
 } Notes;
 typedef struct { u64 cap; void* at; u64 count; } Vec;
 typedef struct { Vec corners, normals, flags, colours, uv; u8 rest[0xC8-5*24]; } Part;   // a part of a model, as the game keeps it
@@ -52,24 +50,9 @@ __attribute__((noinline,optimize("Os"))) static void make(u8* to,const u8* day,c
         to[3]=(u8)(day[3]*(w->kind&15?t[3]:1)+.5f);
     }
 }
-// The plugin only learns of a town after its first picture, and that one showed the town as painted in its file, so loading into Fort Ouph flashed a sunset
-__attribute__((noinline,optimize("Os"))) static u32 begin(Notes* n,const Part* m){
-    u64 c=m->corners.count; if(!c||c>>32||m->colours.count!=c||!(n->few[c>>3&1023]>>(c&7)&1)) return 0;
-    u64 s=0; int have=0;
-    for(u32 i=0;i<n->many;i++){ const Known* w=&n->known[i]; if(w->count!=c||w->kind&(256|2048)) continue;
-        if(!have){ s=some(some(c,m->corners.at,c*6),m->colours.at,c*4); s^=s>>32; have=1; }
-        if(w->sum!=s) continue;
-        for(int k=0;k<4;k++){ const Ready* r=&n->ready[k]; if(r->town!=w->town) continue;
-            float* to=(float*)((u8*)n+__builtin_offsetof(Notes,all)); for(u64 j=0;j<sizeof r->data/4;j++) to[j]=r->data[j];
-            n->glare=r->glare; u32 v=n->version+1; n->version=v?v:1; __sync_synchronize(); n->on=r->town; __sync_synchronize(); n->armed=0; return r->town;   // in this order: the game draws parts on several threads, and one that finds neither would stay as in the file
-        }
-        return 0;
-    }
-    return 0;
-}
 // frame = that of the game's function, m = the part it draws
 __attribute__((ms_abi,used,section(".text.a"))) void picture(Notes* n,u8* frame,const Part* m){
-    u32 on=*(volatile u32*)&n->on; if(!on&&!(on=n->armed?begin(n,m):*(volatile u32*)&n->on)) return;
+    u32 on=*(volatile u32*)&n->on; if(!on) return;                          // only the plugin turns it on, when the game says that it draws a root town: fields have some of the same parts, so these can't tell
     // the game's own haze on what is far away. It keeps the colour of the day, so at night the far houses were white and the water before them was not.
     // Bit 18 of how the part is drawn: with haze. Only that: how much haze goes the other way round (255 = none), and without the pointer at +0x520 it is 0, so all is haze (0.7.2)
     *(u32*)(frame+0x510)&=~(1u<<18);
@@ -134,4 +117,3 @@ __asm__(
 "table: \nnotes: .quad 0\ncolours_back: .quad 0\nglare_back: .quad 0\n"
 ".text\n.att_syntax\n");
 _Static_assert(__builtin_offsetof(Notes,glare)==0x24,"glare");
-_Static_assert(__builtin_offsetof(Notes,made)-__builtin_offsetof(Notes,all)==sizeof(((Ready*)0)->data),"ready");

@@ -31,6 +31,7 @@ public sealed class Plugin : IChaosPlugin
     private readonly Tone _tone = new();
     private readonly Thunder _thunder = new();
     private readonly Far _far = new();
+    private readonly HashSet<string> _farSaid = [];
     private readonly Bell _bell = new();
     private readonly Rumble _rumble = new();
     private uint _seen;
@@ -117,8 +118,12 @@ public sealed class Plugin : IChaosPlugin
         {
             if (_broken || !_config.On || !_game.Works) return;
             var (number, camera, festive) = _game.Read(_ctx.Memory);
-            if (camera == null || Towns.Of(number, festive || number == Towns.MacAnu.Number && Winter) is not { } town || town.Cycle && !_tone.Works || _strange.Contains(town.Key)) return;
+            if (camera == null || Towns.Of(number, festive || number == Towns.MacAnu.Number && Winter) is not { } town || town.Cycle && !_tone.Works) return;
             var time = Now;
+            // The game first goes through the whole town and works out the colours of its parts after that, so this still counts for the same picture
+            if (town.Cycle) _tone.Set(town, AirOf(town, time).Shade(town));
+            else if (town.ShipLight != null) _tone.Watch(town);
+            if (_strange.Contains(town.Key)) return;
             _sky.Ships.Clear();
             if (town.Canals) _sky.Ships.AddRange(Sky.Gondolas);
             if (town.Festive) (_sky.Bulbs, _, _sky.Gold) = _game.Decorations(_ctx.Memory);
@@ -148,7 +153,12 @@ public sealed class Plugin : IChaosPlugin
                 sky.Gold = new(new(0, 700, 20), new(-2, 0, 0), new(0, -2, 0), new(0, 0, 2));
                 sky.Ships.Add(new(200, 900, 300));
                 var camera = new Camera { Eye = new(0, 0, 200), Ahead = System.Numerics.Vector3.UnitY, Right = System.Numerics.Vector3.UnitX, Up = System.Numerics.Vector3.UnitZ, Wide = 0.6f, High = 0.5f };
-                foreach (var town in Towns.All.Append(Towns.MacAnuAtChristmas)) foreach (Look look in Enum.GetValues<Look>()) if (town.Can(look)) sky.Draw(town, camera, now, Air.At(town, now, look, 3), true);
+                foreach (var town in Towns.All.Append(Towns.MacAnuAtChristmas)) foreach (Look look in Enum.GetValues<Look>()) if (town.Can(look))
+                {
+                    var air = Air.At(town, now, look, 3);
+                    if (town.Cycle) air.Shade(town);
+                    sky.Draw(town, camera, now, air, true);
+                }
             }
             catch { }                                                     // then it is only slower
         });
@@ -158,8 +168,7 @@ public sealed class Plugin : IChaosPlugin
     {
         // On its own: it has nothing to do with the towns, nor with whether their weather is on
         if (_thunder.Keep(_ctx.Memory, _config.NoFlash) is { } flash) _ctx.Log.Info($"the screen flash of thunder: {flash}");
-        if (_far.Keep(_ctx.Memory, _config.On && !_broken) is { } far) _ctx.Log.Info($"banners and the like: {far}");
-        if (_broken) return;
+        if (_broken) { _far.Keep(_ctx.Memory, false); return; }
         try
         {
             if (_game.Install(_ctx.Memory) is { } said)
@@ -181,13 +190,13 @@ public sealed class Plugin : IChaosPlugin
             }
             _here = camera != null ? Towns.Of(number, festive) : null;
             var town = _config.On ? _here : null;
+            if (_far.Keep(_ctx.Memory, town != null) is { } far && _farSaid.Add(far)) _ctx.Log.Info($"banners and the like in the root towns: {far}");
             var time = Now;
             if (town == null || town.Cycle && !_tone.Works)
             {
                 _game.TakeDown();
                 if (_here == null && _config.On) { _game.Await(_first ??= OnFirstPicture); WarmUp(); }
-                if (_here == null && _config.On) _tone.Expect(_ctx.Game.Time, () => Towns.All.Where(t => t.Cycle).Select(t => Towns.Of(t.Number, Winter)!).Select(t => (t, AirOf(t, time).Shade(t))));
-                else _tone.Off();
+                _tone.Off();
                 return;
             }
             var air = AirOf(town, time);

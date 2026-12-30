@@ -33,13 +33,13 @@ public struct Shade
 /// </summary>
 internal sealed unsafe class Tone : IDisposable
 {
-    private const string NotesKey = "ChaosGate.RootTownWeather.Tone5";  // a new number whenever Notes in dev/tone.c changes
+    private const string NotesKey = "ChaosGate.RootTownWeather.Tone6";  // a new number whenever Notes in dev/tone.c changes
     /// <summary>Another addon can let night fall around one spot. Its notes start with how dark it is there, and their address stands under a key that ends like this.</summary>
     private const string SpotKey = ".Night1";
     private static string? _spot;
     private static long _spotAt = long.MinValue / 2;
     private const int On = 0, Version = 8, SeenAt = 12, Room = 0x10, Mixed = 0x18, Many = 0x20, Glare = 0x24, All = 0x28, SunLight = 0x38, SunIs = 0x48, Tint = 0x58, Sky = Tint + 256, Glow = Sky + 128, Made = Glow + 48 * 32, Known = Made + 4 * Entries;
-    private const int Entries = 640, Follow = Known + 40 * Entries + 96 * 1024, Armed = Follow + 400, Few = Armed + 8, Ready = Few + 1024, ReadySize = 8 + Made - All, NotesSize = Ready + 4 * ReadySize + 64;
+    private const int Entries = 640, Follow = Known + 40 * Entries + 96 * 1024, NotesSize = Follow + 400 + 64;
 
     private readonly CodePatch?[] _patches = new CodePatch?[ToneCode.Sites.Length];
     private byte* _notes;
@@ -98,7 +98,6 @@ internal sealed unsafe class Tone : IDisposable
             (*(int*)to, *(int*)(to + 4), *(ulong*)(to + 8), *(ushort*)(to + 16), *(ushort*)(to + 18), *(ushort*)(to + 20), *(ushort*)(to + 22)) = (count, room, sum, (ushort)town, (ushort)kind, (ushort)lamp, (ushort)lamps);
             (*(float*)(to + 24), *(float*)(to + 28), *(float*)(to + 32), *(float*)(to + 36)) = (x, y, z, unit);
         }
-        foreach (var part in ToneCode.Parts) _notes[Few + (part.Count >> 3 & 1023)] |= (byte)(1 << (part.Count & 7));
         Volatile.Write(ref *(int*)(_notes + Many), ToneCode.Parts.Length);
         var block = (byte[])ToneCode.Code.Clone();
         var table = BinaryPrimitives.ReadInt32LittleEndian(block.AsSpan(8));
@@ -121,7 +120,6 @@ internal sealed unsafe class Tone : IDisposable
     public void Set(Town town, in Shade s)
     {
         if (!Works) return;
-        Volatile.Write(ref *(int*)(_notes + Armed), 0);
         var f = _next.AsSpan();
         Fill(f, town, s);
         // the colours of a whole town are only made anew when the change could be seen
@@ -137,34 +135,6 @@ internal sealed unsafe class Tone : IDisposable
         Volatile.Write(ref *(int*)(_notes + Glare), s.Sun < 0.6f ? 1 : 0);
         Volatile.Write(ref *(int*)(_notes + On), town.Number);
     }
-
-    /// <summary>In no root town: the colours that each of them gets as soon as the game begins to draw it, so that already its first picture is right.</summary>
-    public void Expect(double time, Func<IEnumerable<(Town Town, Shade Shade)>> towns)
-    {
-        if (!Works) return;
-        if (*(int*)(_notes + On) != 0)                                  // just left one, or the game has just begun one: that shows within a moment
-        {
-            if (Seen != _live) (_live, _liveAt) = (Seen, time);
-            if (time - _liveAt is >= 0 and < 0.25) return;
-            Off();
-        }
-        if (Volatile.Read(ref *(int*)(_notes + Armed)) == 1 && time - _readyAt is >= 0 and < 1) return;
-        _readyAt = time;
-        Volatile.Write(ref *(int*)(_notes + Armed), 0);
-        for (var i = 0; i < 4; i++) *(int*)(_notes + Ready + i * ReadySize) = 0;
-        var k = 0;
-        foreach (var (town, shade) in towns())
-        {
-            if (k == 4) break;
-            var to = _notes + Ready + k++ * ReadySize;
-            Fill(new((float*)(to + 8), _next.Length), town, shade);
-            (*(int*)to, *(int*)(to + 4)) = (town.Number, shade.Sun < 0.6f ? 1 : 0);
-        }
-        _last.AsSpan().Fill(float.MaxValue);                            // what is in the notes may change without Set
-        Volatile.Write(ref *(int*)(_notes + Armed), 1);
-    }
-    private uint _live;
-    private double _liveAt = double.NegativeInfinity, _readyAt = double.NegativeInfinity;
 
     private static void Fill(Span<float> f, Town town, in Shade s)
     {
@@ -245,7 +215,6 @@ internal sealed unsafe class Tone : IDisposable
     public void Off()
     {
         if (_notes == null) return;
-        Volatile.Write(ref *(int*)(_notes + Armed), 0);
         Volatile.Write(ref *(int*)(_notes + On), 0);
         Volatile.Write(ref *(int*)(_notes + Glare), 0);
     }
