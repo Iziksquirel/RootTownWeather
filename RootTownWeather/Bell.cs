@@ -4,13 +4,21 @@ using System.Xml.Linq;
 
 namespace RootTownWeather;
 
-/// <summary>The clock tower of Mac Anu strikes twelve at the town's noon, louder near the tower and from its side.</summary>
+/// <summary>The clock tower of Mac Anu strikes every six hours of the town's time: twelve at noon and at midnight, six at six. It is heard over the music in the whole town, louder near the tower and from its side.</summary>
 internal sealed class Bell() : Speaker("Mac Anu's bell")
 {
-    protected override long Samples => Chime.Samples;
-    protected override void Fill(long at, Span<short> into, Ear from, Ear to) => Chime.Fill(at, into, Sky.Tower, from, to);
-    /// <summary>since = seconds since the town's noon.</summary>
-    public void Hear(double since, Camera camera) { if (since >= 0 && since < Chime.Seconds) Go(since, new(camera, Chime.Loud(Vector3.Distance(camera.Eye, Sky.Tower)))); }
+    private volatile int _strokes = 12;
+
+    protected override long Samples => Chime.Samples(_strokes);
+    protected override float Volume(XElement? settings) => Chime.OverMusic(settings);
+    protected override void Fill(long at, Span<short> into, Ear from, Ear to) => Chime.Fill(at, into, Sky.Tower, from, to, _strokes);
+    public void Hear(Hour hour, Camera camera)
+    {
+        var (strokes, since) = Chime.Strike(hour);
+        if (since >= Chime.Seconds(strokes)) return;
+        _strokes = strokes;
+        Go(since, new(camera, Chime.Loud(Vector3.Distance(camera.Eye, Sky.Tower))));
+    }
 }
 
 /// <summary>Where the player hears from: the camera's place, what is to its right, and how loud things are.</summary>
@@ -51,6 +59,9 @@ internal abstract unsafe partial class Speaker(string name) : IDisposable
     protected abstract long Samples { get; }
     /// <summary>The samples from number at on, left and right in turn, going from one way of hearing to the other.</summary>
     protected abstract void Fill(long at, Span<short> into, Ear from, Ear to);
+
+    /// <summary>How loud it is by the game's settings, 0 to 1.</summary>
+    protected virtual float Volume(XElement? settings) => Chime.Volume(settings);
 
     /// <summary>Called with every picture while it is to be heard: where in the sound we are, in seconds, and how it is heard.</summary>
     protected void Go(double since, Ear ear)
@@ -143,7 +154,7 @@ internal abstract unsafe partial class Speaker(string name) : IDisposable
     }
 
     // The game keeps its sound settings in a file next to its program
-    private static float Volume()
+    private float Volume()
     {
         try
         {
@@ -152,7 +163,7 @@ internal abstract unsafe partial class Speaker(string name) : IDisposable
             if (root == null) return 1;
             var file = Path.Combine(root, "Settings", exe!.Contains("PTR", StringComparison.OrdinalIgnoreCase) ? "PTR" : "Public", "settings.xml");
             using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            return Chime.Volume(XDocument.Load(stream).Root);
+            return Volume(XDocument.Load(stream).Root);
         }
         catch (Exception) { return 1; }
     }
@@ -168,17 +179,35 @@ internal abstract unsafe partial class Speaker(string name) : IDisposable
     [LibraryImport("winmm.dll")] private static partial uint waveOutClose(nint device);
 }
 
-/// <summary>The sound itself: twelve strokes of a big bell.</summary>
+/// <summary>The sound itself: strokes of a big bell.</summary>
 public static class Chime
 {
-    public const int Rate = 44100, Strokes = 12;
-    public const double Apart = 2.4, Rings = 7, Seconds = (Strokes - 1) * Apart + Rings;
-    public const long Samples = (long)(Seconds * Rate);
-    private const float Peak = 0.30f;
+    public const int Rate = 44100;
+    public const double Apart = 2.4, Rings = 7, Quarter = Hour.Whole / 4;
+    private const float Peak = 1.45f;                         // over 1 on purpose: Soft rounds the first moment of a stroke off, so the rest of it can be louder
+    public static double Seconds(int strokes) => (strokes - 1) * Apart + Rings;
+    public static long Samples(int strokes) => (long)(Seconds(strokes) * Rate);
     private static readonly Lazy<float[]> One = new(Stroke);
 
-    /// <summary>1 at the tower; at the far end of the town it is only just there.</summary>
-    public static float Loud(float far) => 0.06f + 0.94f * MathF.Exp(-Math.Max(0, far - 600) / 3500);
+    /// <summary>The last strike of the clock: how many strokes, and how many seconds ago it began. A quarter of the town's day is six of its hours.</summary>
+    public static (int Strokes, double Since) Strike(Hour hour)
+    {
+        var since = (hour.SinceSunrise - Hour.Noon + Hour.Whole) % Hour.Whole;                         // since noon
+        return ((int)(since / Quarter) % 2 == 0 ? 12 : 6, since % Quarter);
+    }
+
+    /// <summary>1 at the tower; at the far end of the town a little more than half, still over the music.</summary>
+    public static float Loud(float far) => 0.5f + 0.5f * MathF.Exp(-Math.Max(0, far - 600) / 5000);
+
+    /// <summary>As loud as the effects, but not less than the music is set, or that would cover it. Off when the effects are off.</summary>
+    public static float OverMusic(XElement? settings)
+    {
+        var effects = Volume(settings);
+        return effects > 0 && float.TryParse(settings?.Element("bgm_volume")?.Value, System.Globalization.CultureInfo.InvariantCulture, out var music) ? Math.Clamp(music, effects, 1) : effects;
+    }
+
+    // Straight up to a half, then ever flatter, and never over 1
+    private static float Soft(float x) => MathF.Abs(x) <= 0.5f ? x : MathF.Sign(x) * (0.5f + 0.5f * MathF.Tanh((MathF.Abs(x) - 0.5f) / 0.5f));
 
     public static float Volume(XElement? settings)
     {
@@ -203,21 +232,24 @@ public static class Chime
     }
 
     /// <summary>The samples from number at on, left and right in turn, of a bell at this place.</summary>
-    public static void Fill(long at, Span<short> into, Vector3 place, Ear from, Ear to)
+    public static void Fill(long at, Span<short> into, Vector3 place, Ear from, Ear to, int strokes = 12)
     {
         var (one, many, (left, right), (left2, right2)) = (One.Value, into.Length / 2, from.Hears(place), to.Hears(place));
         for (var i = 0; i < many; i++)
         {
             var sum = 0f;
-            for (var s = 0; s < Strokes; s++)
+            for (var s = 0; s < strokes; s++)
             {
                 var k = at + i - (long)(s * Apart * Rate);
                 if (k < 0) break;
                 if (k < one.Length) sum += one[k];
             }
             var part = (float)i / many;
-            into[2 * i] = (short)(Math.Clamp(sum * (left + (left2 - left) * part), -1, 1) * 32767);
-            into[2 * i + 1] = (short)(Math.Clamp(sum * (right + (right2 - right) * part), -1, 1) * 32767);
+            var (l, r) = (left + (left2 - left) * part, right + (right2 - right) * part);
+            var top = MathF.Max(l, r);
+            if (top > 0) sum = Soft(sum * top) / top;               // rounded off by the louder side, so the other keeps its share and the bell its place
+            into[2 * i] = (short)(sum * l * 32767);
+            into[2 * i + 1] = (short)(sum * r * 32767);
         }
     }
 }

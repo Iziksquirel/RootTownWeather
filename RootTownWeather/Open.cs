@@ -155,7 +155,7 @@ public sealed partial class Sky
         if (air.Aurora > 0.01f) Aurora(town, camera, time, air.Aurora);
         if (hour.Gold > 0.01f) Glow(town, camera, hour, (1 - 0.8f * covered) * (1 - bank));
         if (wind > 0.01f) Lights(_ => Racing(town, camera, time, wind, air.Lit(new(1, 1, 1), new(0.24f, 0.29f, 0.46f))));
-        if (sunny > 0.01f && air.Over) Lights(_ => Holes(town, camera, time, sunny, air.Lit(new(0.25f, 0.42f, 0.36f), new(0.05f, 0.09f, 0.13f)), air.Lit(new(1, 0.98f, 0.92f), new(0.30f, 0.36f, 0.55f)), air.Lit(new(1, 0.95f, 0.78f), new(0.40f, 0.48f, 0.72f))));
+        if (sunny > 0.01f && air.Over) Lights(_ => Falls(town, camera, sunny, air.Lit(new(1, 0.95f, 0.78f), new(0.40f, 0.48f, 0.72f))));
         if (sunny > 0.01f && !air.Over)
         {
             Lights(_ => Broken(town, camera, time, sunny, air.Lit(new(1, 1, 1), new(0.26f, 0.31f, 0.48f)), air.Lit(new(0.60f, 0.67f, 0.80f), new(0.11f, 0.14f, 0.25f))));
@@ -192,10 +192,16 @@ public sealed partial class Sky
         GateLight(town, camera, time, air.Dark, Math.Max(fog, bank));
         if (fort) Lights(room => Fort(camera, air, bank, room));
         if (lights) FogLights(town, camera, time, air, Math.Max(fog, bank), Free - 36 - (rain > 0 ? Drops * 3 : 0) - (snow > 0 ? Flakes * 6 : 0));
-        if (rain > 0.01f) Rain(camera, time, rain, air.Lit(new(0.80f, 0.86f, 0.93f), new(0.36f, 0.42f, 0.56f)));
-        if (wind > 0.01f && !air.Over) Wind(camera, time, wind, air.Lit(new(1, 1, 1), new(0.42f, 0.48f, 0.66f)));
+        if (rain > 0.01f) Rounded((round, room) => Rain(camera, time, rain, air.Lit(new(0.80f, 0.86f, 0.93f), new(0.36f, 0.42f, 0.56f)), round, room));
+        if (wind > 0.01f && !air.Over) Rounded((round, room) => Wind(camera, time, wind, air.Lit(new(1, 1, 1), new(0.42f, 0.48f, 0.66f)), round, room));
         if (flies > 0.01f) Lights(room => Fireflies(camera, time, flies, Vector3.Lerp(new(0.80f, 1, 0.28f), new(0.25f, 0.62f, 1), air.Much(Look.BlueFireflies) / flies), room));
-        if (snow > 0.01f) Snow(camera, time, snow, air.Lit(new(1, 1, 1), new(0.52f, 0.58f, 0.76f)));
+        if (snow > 0.01f) Rounded((round, room) => Snow(camera, time, snow, air.Lit(new(1, 1, 1), new(0.52f, 0.58f, 0.76f)), round, room));
+        // the far ones first, the near ones over them; those have the room that was always theirs
+        void Rounded(Action<int, int> draw)
+        {
+            for (var round = Rounds.Length - 1; round > 0; round--) { var r = round; Lights(room => draw(r, room)); }
+            draw(0, Free);
+        }
     }
 
     private Corner OnSky(Town town, Camera camera, Vector3 way, Vector3 colour, float alpha, float depth)
@@ -398,48 +404,75 @@ public sealed partial class Sky
     }
 
     // Something that falls around the camera: the same drops all the time, brought back to the other side of a box when they leave it
-    private void Falling(Camera camera, int many, int kind, float box, float tall, Func<int, Vector3> moved, Action<int, Vector3, float> draw)
+    // What falls or drifts is spread over the whole town: a dense part around the player, then a wider one and one as far as the town goes, each of which takes over where the one before
+    // fades out. With the first alone it looked as if it only fell on the player. moved gets the box and its height, as all paths have to close in them; draw also gets how much is seen
+    private static readonly (float Wide, float Tall, float Light)[] Rounds = [(1, 1, 1), (3, 1.8f, 0.85f), (8, 3, 0.65f)];
+    private void Everywhere(Camera camera, int round, float many, int kind, float box, float tall, double time, Func<double, int, float, float, Vector3> moved, Action<int, Vector3, float, float> draw, Func<int, bool>? shown = null)
     {
+        var (wide, high, light) = Rounds[round];
+        var (b, h) = (box * wide, tall * high);
+        var before = round > 0 ? box * Rounds[round - 1].Wide : 0;
+        Falling(camera, (int)many, kind + 1000 * round, b, h, time, (t, i) => moved(t, i, b, h), (i, at, far) =>
+        {
+            var seen = light * Math.Clamp((b * 0.55f - far) / (b * 0.18f), 0, 1) * (round > 0 ? Math.Clamp((far - before * 0.37f) / (before * 0.18f), 0, 1) : 1);
+            if (seen > 0.02f) draw(i, at, far, seen);
+        }, round > 0 ? 0.33f : 0.5f, shown);
+    }
+
+    private readonly Dictionary<int, Vector3[]> _spots = [];               // where each one starts, worked out once
+    private void Falling(Camera camera, int many, int kind, float box, float tall, double time, Func<double, int, Vector3> moved, Action<int, Vector3, float> draw, float below = 0.5f, Func<int, bool>? shown = null)
+    {
+        if (!_spots.TryGetValue(kind, out var spots) || spots.Length < many)
+        {
+            float U(int i, int k) => Weather.Unit(Weather.Mix(i * 4 + k, kind));
+            _spots[kind] = spots = [.. Enumerable.Range(0, Math.Max(many, 256)).Select(i => new Vector3(U(i, 0), U(i, 1), U(i, 2)))];
+        }
         static float Wrap(float x, float size) => x - MathF.Floor(x / size) * size - size / 2;
         for (var i = 0; i < many; i++)
         {
-            float U(int k) => Weather.Unit(Weather.Mix(i * 4 + k, kind));
-            var at = new Vector3(U(0) * box, U(1) * box, U(2) * tall) + moved(i);
-            var off = new Vector3(Wrap(at.X - camera.Eye.X % box, box), Wrap(at.Y - camera.Eye.Y % box, box), Wrap(at.Z - camera.Eye.Z % tall, tall));
+            if (shown != null && !shown(i)) continue;
+            var (gone, from) = (moved(time, i), Corners.Count);
+            var at = spots[i] * new Vector3(box, box, tall) + gone;
+            var off = new Vector3(Wrap(at.X - camera.Eye.X % box, box), Wrap(at.Y - camera.Eye.Y % box, box), Wrap(at.Z - camera.Eye.Z % tall, tall) + (0.5f - below) * tall);
             var far = Vector3.Dot(off, camera.Ahead);
             if (far < 60 || MathF.Abs(Vector3.Dot(off, camera.Right)) > far * camera.Wide * 1.15f + 20 || MathF.Abs(Vector3.Dot(off, camera.Up)) > far * camera.High * 1.15f + 60) continue;
             draw(i, camera.Eye + off, far);
+            if (Corners.Count == from) continue;
+            var by = gone - moved(time - Step, i);                        // the box may have closed in between
+            Moved(from, new(by.X - box * MathF.Round(by.X / box), by.Y - box * MathF.Round(by.Y / box), by.Z - tall * MathF.Round(by.Z / tall)));
         }
     }
 
-    private void Rain(Camera camera, double time, float much, Vector3 colour)
+    private void Rain(Camera camera, double time, float much, Vector3 colour, int round, int room)
     {
         const float box = 1900, tall = 1100, speed = 1500;
-        var fall = (float)(time * speed % tall);
+        var most = Corners.Count + room;
         var slant = new Vector3(0.10f, 0.05f, -1);
-        var (wx, wy) = ((float)(time * speed * 0.10 % box), (float)(time * speed * 0.05 % box));
-        Falling(camera, (int)(Drops * 2.4f * much), 71, box, tall, _ => new(wx, wy, -fall), (i, at, far) =>
+        var many = Drops * 2.4f * much * (round == 0 ? 1 : 0.75f);
+        var half = slant * (46 * (1 + 0.6f * round));                     // farther off a longer streak, or it is only a dot
+        Everywhere(camera, round, many, 71, box, tall, time, (now, _, b, h) => new((float)(now * speed * 0.10 % b), (float)(now * speed * 0.05 % b), -(float)(now * speed % h)), (i, at, far, seen) =>
         {
-            if (Free < 3) return;
+            if (Corners.Count > most - 3) return;
             var wide = MathF.Max(1.1f, far * 0.0016f);                    // about one dot of the game's picture
-            var light = 0.42f * Math.Clamp((box * 0.55f - far) / 300, 0, 1) * Math.Clamp((far - 60) / 80, 0, 1);
-            Corners.AddRange([At(at - slant * 46, colour, 0), At(at + slant * 46 - camera.Right * wide, colour, light), At(at + slant * 46 + camera.Right * wide, colour, light)]);
+            var light = 0.42f * seen * Math.Clamp((far - 60) / 80, 0, 1);
+            Corners.AddRange([At(at - half, colour, 0), At(at + half - camera.Right * wide, colour, light), At(at + half + camera.Right * wide, colour, light)]);
         });
     }
 
-    private void Snow(Camera camera, double time, float much, Vector3 colour)
+    private void Snow(Camera camera, double time, float much, Vector3 colour, int round, int room)
     {
         const float box = 1500, tall = 900;
-        var t = (float)(time % 36000);
-        Falling(camera, (int)(Flakes * 3.2f * much), 72, box, tall, i =>
+        var most = Corners.Count + room;
+        Everywhere(camera, round, Flakes * 3.2f * much * (round == 0 ? 1 : 0.75f), 72, box, tall, time, (now, i, b, h) =>
         {
             var u = Weather.Unit(Weather.Mix(i, 73));
-            return new((float)(time * 22 % box) + 26 * MathF.Sin(t * (0.5f + u) + i), (float)(time * 9 % box) + 26 * MathF.Cos(t * (0.4f + 0.8f * u) + 2 * i), -(float)(time * (85 + 50 * u) % tall));
-        }, (i, at, far) =>
+            var t = (float)(now % 36000);
+            return new((float)(now * 22 % b) + 26 * MathF.Sin(t * (0.5f + u) + i), (float)(now * 9 % b) + 26 * MathF.Cos(t * (0.4f + 0.8f * u) + 2 * i), -(float)(now * (85 + 50 * u) % h));
+        }, (i, at, far, seen) =>
         {
-            if (Free < 6) return;
+            if (Corners.Count > most - 6) return;
             var size = MathF.Max(2.0f + 1.6f * Weather.Unit(Weather.Mix(i, 74)), far * 0.0023f);
-            var light = 0.85f * Math.Clamp((box * 0.55f - far) / 250, 0, 1) * Math.Clamp((far - 90) / 120, 0, 1);
+            var light = 0.85f * seen * Math.Clamp((far - 90) / 120, 0, 1);
             var (r, u) = (camera.Right * size, camera.Up * size);
             Four(At(at - r, colour, light * 0.55f), At(at + u, colour, light), At(at + r, colour, light * 0.55f), At(at - u, colour, light));
         });

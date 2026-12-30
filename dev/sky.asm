@@ -7,10 +7,10 @@ N_TOWN  equ 0x00                        ; the town to draw in, as the game count
 N_SEEN  equ 0x04                        ; goes up with every picture of any root town
 N_OBJECT equ 0x08                       ; the town's object, as of that picture
 N_LIVE  equ 0x14                        ; pictures for which the triangles are still drawn; the plugin keeps it up
-N_CANDLE equ 0x18                       ; how many triangles each of the four lists has, drawn one after the other (dwords), at +10h their corners
+N_CANDLE equ 0x18                       ; how many triangles each of the four lists has, drawn one after the other (dwords), at +10h the step they are made for (as N_SEEN counts), at +20h their corners
 N_CALL  equ 0x20                        ; what to call once, before the first picture of a town: the plugin then hangs its triangles right away. 0 = nothing
 N_BUSY  equ 0x28                        ; not 0 while that is running
-; A corner (10h bytes): x, y, z in the world, colour (red, green, blue, alpha; alpha 80h covers all).
+; A corner (20h bytes): x, y, z in the world as of that step, colour (red, green, blue, alpha; alpha 80h covers all), and how far it has moved since the step before (x, y, z, 0).
         dd sky, table - $$              ; offsets for the plugin
         align 16
 ; In the middle of what a root town draws: r8 = the town, rbp = the game's frame, its drawing list at +670h, its view x projection at [+F88h].
@@ -101,7 +101,12 @@ hang:   mov rax, [notes]
         mov [rsp+L+8], rax
         mov rdi, rax                    ; rdi = the next entry
         mov r12, [rbx+0x1E8]            ; the camera as it moves from one step to the next, or 0
-        lea r13, [rsi+0x10]             ; r13 = corners
+        lea r13, [rsi+0x20]             ; r13 = corners
+        mov rax, [notes]                ; how many steps later it is than the set was made for: 0, or more when the plugin missed some
+        mov eax, [rax+N_SEEN]
+        sub eax, [rsi+0x10]
+        cvtsi2ss xmm0, eax
+        movss [rsp+0x50], xmm0
         xor r14d, r14d                  ; r14 = which list: one holds 8,190 corners at most
         xor r15d, r15d                  ; r15 = entries
 .kind:  mov r8d, [rsi+r14*4]
@@ -110,6 +115,7 @@ hang:   mov rax, [notes]
         mov rcx, rdi
         mov rdx, r13
         mov r9, [rbp+0xF88]             ; the town's view x projection
+        movss xmm3, [rsp+0x50]
         call place
         mov qword [rdi+0x18], -1        ; no texture
         xorps xmm0, xmm0
@@ -131,7 +137,7 @@ hang:   mov rax, [notes]
         test r12, r12
         jz .full
         xor edx, edx
-        mov r8d, 0x30
+        mov r8d, 0x40
         call [alloc]
         test rax, rax
         jz .full
@@ -143,6 +149,8 @@ hang:   mov rax, [notes]
         mov [rax+0x18], r13
         mov [rax+0x20], rcx
         mov [rax+0x28], r12
+        mov ecx, [rsp+0x50]
+        mov [rax+0x30], ecx
         mov [rdi+0x78], rax
         lea rax, [again]
         mov [rdi+0x80], rax
@@ -151,7 +159,7 @@ hang:   mov rax, [notes]
         inc r15
 .next:  mov eax, [rsi+r14*4]
         lea rax, [rax+rax*2]
-        shl rax, 4
+        shl rax, 5
         add r13, rax
         inc r14d
         cmp r14d, 4
@@ -172,7 +180,8 @@ hang:   mov rax, [notes]
         pop rbx
 .none:  ret
 
-; Places triangles on the screen. rcx = the list for the corners (capacity, pointer, count), rdx = corners, r8 = how many triangles, r9 = view x projection
+; Places triangles on the screen. rcx = the list for the corners (capacity, pointer, count), rdx = corners, r8 = how many triangles, r9 = view x projection,
+; xmm3 = how many steps after the one they were made for; between two steps this is a fraction, so that they move as evenly as the camera
 place:  push rbx
         push rsi
         push rdi
@@ -182,6 +191,7 @@ place:  push rbx
         mov rsi, rdx
         mov rdi, r8
         mov r12, r9
+        movss [rsp+0x20], xmm3
         mov qword [rbx], 0
         mov qword [rbx+8], 4
         mov qword [rbx+0x10], 0
@@ -196,19 +206,26 @@ place:  push rbx
         mov [rbx+8], rax
         lea rcx, [rdi+rdi*2]
         mov [rbx], rcx
+        movss xmm3, [rsp+0x20]
         movups xmm4, [r12]
         movups xmm5, [r12+0x10]
         xor r10d, r10d                  ; corners that are done
 .next:  xor ecx, ecx
         mov r11, rax
-.corner: movss xmm0, [rsi]
+.corner: movss xmm0, [rsi+0x10]
+        mulss xmm0, xmm3
+        addss xmm0, [rsi]
         shufps xmm0, xmm0, 0
         mulps xmm0, xmm4
-        movss xmm1, [rsi+4]
+        movss xmm1, [rsi+0x14]
+        mulss xmm1, xmm3
+        addss xmm1, [rsi+4]
         shufps xmm1, xmm1, 0
         mulps xmm1, xmm5
         addps xmm0, xmm1
-        movss xmm1, [rsi+8]
+        movss xmm1, [rsi+0x18]
+        mulss xmm1, xmm3
+        addss xmm1, [rsi+8]
         shufps xmm1, xmm1, 0
         movups xmm2, [r12+0x20]
         mulps xmm1, xmm2
@@ -236,7 +253,7 @@ place:  push rbx
         mov qword [r11+0x0C], 0
         mov edx, [rsi+0x0C]
         mov [r11+0x14], edx
-        add rsi, 0x10
+        add rsi, 0x20
         add r11, 0x18
         inc ecx
         cmp ecx, 3
@@ -246,7 +263,7 @@ place:  push rbx
         jmp .done
 .gone:  mov edx, 3                      ; a triangle with a corner behind the camera isn't drawn
         sub edx, ecx
-        shl edx, 4
+        shl edx, 5
         add rsi, rdx
 .done:  dec rdi
         jnz .next
@@ -258,12 +275,16 @@ place:  push rbx
         pop rbx
         ret
 
-; The game asks for the corners between two of its steps. rcx = what the candle left there, xmm1 = how far between, r8 = the list to fill
+; The game asks for the corners between two of its steps. rcx = what hang left there, xmm1 = how far between (0 = the step before, 1 = this one), r8 = the list to fill
 move:   push rbx
         push rsi
         sub rsp, 0xD8
         mov rbx, rcx
         mov rsi, r8
+        xorps xmm0, xmm0                ; the camera stays within the two steps, so what falls does too
+        maxss xmm1, xmm0
+        minss xmm1, [one]
+        movss [rsp+0x28], xmm1
         lea rcx, [rsp+0x50]
         mov rdx, [rbx+0x18]
         add rdx, 0x10
@@ -273,6 +294,9 @@ move:   push rbx
         mov rdx, [rbx+8]
         mov r8, [rbx+0x10]
         lea r9, [rsp+0x90]
+        movss xmm3, [rsp+0x28]
+        subss xmm3, [one]
+        addss xmm3, [rbx+0x20]
         call place
         cmp qword [rsi], 0
         je .fill
@@ -316,6 +340,7 @@ free:   push rbx
 middle: dd -1792.0, -1824.0, 0, 0
 closest: dd 40.0
 sixteen: dd 16.0
+one:    dd 1.0
         align 8
 table:
 notes:          dq 0
@@ -327,4 +352,4 @@ town_back:      dq 0
 camera:         dq 0
 again:
 drop_lights:    dq 0
-                dq 0x20, 8, last-$$, move-$$, move-$$   ; the plugin adds where the block is to the last three
+                dq 0x28, 8, last-$$, move-$$, move-$$   ; the plugin adds where the block is to the last three

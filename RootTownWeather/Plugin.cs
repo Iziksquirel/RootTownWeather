@@ -12,6 +12,10 @@ public sealed class Config
     public bool? Winter { get; set; }
     /// <summary>No white flash over the whole screen in areas with thunder weather.</summary>
     public bool NoFlash { get; set; } = true;
+    /// <summary>The digital clock under the map.</summary>
+    public bool Clock { get; set; } = true;
+    /// <summary>What the clock shows: 0 The World Time, 1 the time of the player's PC, 2 the server's (US Eastern).</summary>
+    public int ClockTime { get; set; }
 }
 
 // Weather in the root towns, seen only by the player who has the addon. What it is follows from the time alone (Weather.cs), Sky.cs builds it,
@@ -34,6 +38,8 @@ public sealed class Plugin : IChaosPlugin
     private readonly HashSet<string> _farSaid = [];
     private readonly Bell _bell = new();
     private readonly Rumble _rumble = new();
+    private readonly MapClock _clock = new();
+    private bool _clockBroken;
     private uint _seen;
     private double _seenAt = double.NegativeInfinity;
     private string? _toneSaid;
@@ -54,6 +60,8 @@ public sealed class Plugin : IChaosPlugin
         [
             $"Weather\t{AddOnsEntry.OnOff(_config.On)}\tIn the root towns",
             $"Constellations\t{AddOnsEntry.OnOff(_config.Signs)}\tElement symbols, in Carmina",
+            $"Clock\t{AddOnsEntry.OnOff(_config.Clock)}\tA digital clock under the map",
+            $"Clock time\t{ClockTimeText}\t{(_config.ClockTime == 1 ? "Your PC's own time" : _config.ClockTime == 2 ? "US Eastern" : "The World Time, the towns' own")}",
             $"Thunder flash\t{AddOnsEntry.OnOff(!_config.NoFlash)}\tWhite screen at lightning in thunder areas",
             $"Back to default\t{(IsDefault ? "All at default" : "Press to reset")}\tAll of this page",
         ], (option, _) => Change(option));
@@ -67,13 +75,15 @@ public sealed class Plugin : IChaosPlugin
         _game.Await(null);                                                // before anything that it uses goes
         _bell.Dispose();
         _rumble.Dispose();
+        _clock.Dispose();
         _thunder.Dispose();
         _far.Dispose();
         _tone.Dispose();
         _game.Dispose();
     }
 
-    private bool IsDefault => _config.On && _config.Signs && _config.NoFlash;
+    private string ClockTimeText => _config.ClockTime switch { 1 => "Local Time", 2 => "Server Time", _ => "TWT" };
+    private bool IsDefault => _config.On && _config.Signs && _config.NoFlash && _config.Clock && _config.ClockTime == 0;
 
     private void Change(int option)
     {
@@ -81,8 +91,10 @@ public sealed class Plugin : IChaosPlugin
         {
             if (option == 0) _config.On = !_config.On;
             else if (option == 1) _config.Signs = !_config.Signs;
-            else if (option == 2) _config.NoFlash = !_config.NoFlash;
-            else if (option == 3) _config = new() { Winter = _config.Winter };   // that one is what was seen, no setting
+            else if (option == 2) _config.Clock = !_config.Clock;
+            else if (option == 3) _config.ClockTime = (Math.Clamp(_config.ClockTime, 0, 2) + 1) % 3;
+            else if (option == 4) _config.NoFlash = !_config.NoFlash;
+            else if (option == 5) _config = new() { Winter = _config.Winter };   // that one is what was seen, no setting
             Save();
         }
     }
@@ -105,8 +117,27 @@ public sealed class Plugin : IChaosPlugin
     private void OnUpdate()
     {
         if (!Monitor.TryEnter(_gate)) return;                             // never wait for the game here, it might be waiting for the overlay
-        try { Update(); }
+        try { Update(); Clock(); }
         finally { Monitor.Exit(_gate); }
+    }
+
+    // On its own too: it goes on while the weather is off, and in fields and dungeons
+    private void Clock()
+    {
+        if (_clockBroken || !_game.Works) return;                         // another game version has these things in other places
+        try
+        {
+            if (_clock.Install(_ctx.Memory) is { } said) _ctx.Log.Info($"the clock in fields and dungeons: {said}");
+            if (_broken) _game.Look(_ctx.Memory, _ctx.Game.Time);         // else it was just asked
+            _clock.Update(_ctx.Memory, _game.Here(_ctx.Game.Time), _ctx.Game.Time, _config.Clock);
+        }
+        catch (Exception e) { StopClock(e); }
+    }
+
+    private void StopClock(Exception e)
+    {
+        _clockBroken = true;
+        _ctx.Log.Error(e, "the clock stopped");
     }
 
     // Called by the game while it draws the first picture of a town: without it, the sky and the lights came a picture or two later
@@ -127,8 +158,10 @@ public sealed class Plugin : IChaosPlugin
             _sky.Ships.Clear();
             if (town.Canals) _sky.Ships.AddRange(Sky.Gondolas);
             if (town.Festive) (_sky.Bulbs, _, _sky.Gold) = _game.Decorations(_ctx.Memory);
+            var step = _game.Step;
+            (time, _sky.Step) = _pace.At(step, time);
             _sky.Draw(town, camera, time, AirOf(town, time), _config.Signs);
-            _game.Hang(town.Number, CollectionsMarshal.AsSpan(_sky.Corners), now: true);
+            _game.Hang(town.Number, CollectionsMarshal.AsSpan(_sky.Corners), step);
         }
         catch (Exception e)
         {
@@ -137,6 +170,8 @@ public sealed class Plugin : IChaosPlugin
         }
         finally { Monitor.Exit(_gate); }
     }
+
+    private readonly Pace _pace = new();
 
     // The first sky takes a while, as .NET has to make its code ready then. So one of each town is made before, beside the game
     private bool _warm;
@@ -216,7 +251,7 @@ public sealed class Plugin : IChaosPlugin
                 _strange.Remove(town.Key);
             }
             if (town.ShipLight is { } front) _tone.Moving(front, _ctx.Game.Time, _sky.Ships);
-            if (town.Canals) _bell.Hear(Hour.At(time).SinceSunrise - Hour.Noon, camera!);
+            if (town.Canals) _bell.Hear(Hour.At(time), camera!);
             if (air.Much(Look.Storm) is > 0 and var storm) _rumble.Hear(time, camera!, storm * (air.Under ? 1 : 0.6f));
             if (town.Festive && !(_ctx.Game.Time - _decoratedAt is >= 0 and var ago && ago < (_ctx.Game.Time - _enteredAt < 3 ? 0.1 : 1)))
             {
@@ -227,8 +262,10 @@ public sealed class Plugin : IChaosPlugin
                 _decorated = (bulbs.Count, chests);
             }
             if (_game.Ready) return;
+            var step = _game.Step + 1;
+            (time, _sky.Step) = _pace.At(step, time);
             _sky.Draw(town, camera!, time, air, _config.Signs);
-            _game.Hang(town.Number, CollectionsMarshal.AsSpan(_sky.Corners));
+            _game.Hang(town.Number, CollectionsMarshal.AsSpan(_sky.Corners), step);
         }
         catch (Exception e)
         {
@@ -241,7 +278,12 @@ public sealed class Plugin : IChaosPlugin
 
     private static double Now => (DateTime.UtcNow - DateTime.UnixEpoch).TotalSeconds;
 
-    public void Draw() { }
+    public void Draw()
+    {
+        if (_clockBroken) return;
+        try { _clock.Draw(Now, _ctx.Game.Time, _config.ClockTime); }
+        catch (Exception e) { StopClock(e); }
+    }
 
     public void DrawSettings()
     {
@@ -249,10 +291,13 @@ public sealed class Plugin : IChaosPlugin
         if (Ui.Checkbox("Weather in the root towns", ref on)) Change(0);
         var signs = _config.Signs;
         if (Ui.Checkbox("Constellations now and then (Carmina)", ref signs)) Change(1);
+        var clock = _config.Clock;
+        if (Ui.Checkbox("Digital clock under the map", ref clock)) Change(2);
+        if (Ui.Button("Clock time: " + ClockTimeText)) Change(3);
         var flash = !_config.NoFlash;
-        if (Ui.Checkbox("Screen flash in areas with thunder", ref flash)) Change(2);
+        if (Ui.Checkbox("Screen flash in areas with thunder", ref flash)) Change(4);
         if (_thunder.Wrong != null) Ui.TextWrapped($"The flash could not be turned off: {_thunder.Wrong}.");
-        if (Ui.Button("Back to default")) Change(3);
+        if (Ui.Button("Back to default")) Change(5);
         Ui.TextWrapped(_said != null && !_game.Works ? $"Not working: {_said}. The game is unchanged."
             : _said == null ? "Waiting for the game..."
             : _toneSaid != null && !_tone.Works ? $"Only Carmina Gadelica has weather: day and night could not be added ({_toneSaid})."

@@ -5,8 +5,8 @@ using ChaosGate;
 
 namespace RootTownWeather;
 
-/// <summary>A corner of a triangle in the town's world. An alpha of 80h covers what is behind it.</summary>
-public readonly record struct Corner(float X, float Y, float Z, uint Colour);
+/// <summary>A corner of a triangle in the town's world. An alpha of 80h covers what is behind it. DX, DY and DZ are how far it has moved since the game's step before.</summary>
+public readonly record struct Corner(float X, float Y, float Z, uint Colour, float DX = 0, float DY = 0, float DZ = 0, float None = 0);
 
 /// <summary>Where the player looks from: the eye, the directions of the picture, and how wide it is.</summary>
 public sealed record Camera
@@ -57,8 +57,8 @@ public sealed record Camera
 /// </summary>
 internal sealed unsafe class GameSky : IDisposable
 {
-    private const string NotesKey = "ChaosGate.RootTownWeather.2";      // a new number whenever the notes change
-    private const int Town = 0, Seen = 4, Object = 8, Live = 0x14, Hung = 0x18, Call = 0x20, Busy = 0x28, NotesSize = 0x40, RoomSize = 0x60000, Rooms = 8, OwnAddresses = 3;
+    private const string NotesKey = "ChaosGate.RootTownWeather.3";      // a new number whenever the notes change
+    private const int Town = 0, Seen = 4, Object = 8, Live = 0x14, Hung = 0x18, Call = 0x20, Busy = 0x28, NotesSize = 0x40, RoomSize = 0xC0000, Rooms = 8, OwnAddresses = 3;
     private const int TownNumber = 0x7C80, View = 0x7A08;
     // Mac Anu: whether its Christmas version is up; its light bulbs (32 bytes each); the chests around the snowman (0x50 bytes each)
     private const int Winter = 0x7C82, BulbsAt = 0x6EF0, GiftsAt = 0x6E88, Golden = 4;
@@ -132,6 +132,9 @@ internal sealed unsafe class GameSky : IDisposable
         return Read(mem);
     }
 
+    /// <summary>The object of the root town that the game is drawing right now, or 0. Right after Look.</summary>
+    public nint Here(double now) => Works && now - _seenAt <= 0.15 ? Volatile.Read(ref *(nint*)(_notes + Object)) : 0;
+
     /// <summary>The same while the game is drawing a town, from what Await calls.</summary>
     public (int Town, Camera? Camera, bool Festive) Read(GameMemory mem)
     {
@@ -199,15 +202,16 @@ internal sealed unsafe class GameSky : IDisposable
         return (bulbs, chests, gold);
     }
 
-    /// <summary>Hangs triangles in that town, the first ones behind. Call it every frame; it ends by itself ten of the game's pictures after the last call.</summary>
-    public void Hang(int town, ReadOnlySpan<Corner> corners, bool now = false)
+    /// <summary>Hangs triangles in that town, the first ones behind. Call it every frame; step: the one they are made for (Step now, or the next). It ends by itself ten of the game's pictures after the last call.</summary>
+    public void Hang(int town, ReadOnlySpan<Corner> corners, uint step)
     {
         if (!Works) return;
-        _hungFor = Volatile.Read(ref *(uint*)(_notes + Seen)) + (now ? 0u : 1);
+        _hungFor = step;                                                 // the step they were made for, even if the game went on meanwhile
         if (corners.Length == 0 || corners.Length > Most || corners.Length % 3 != 0) { TakeDown(); return; }
         var start = _notes + NotesSize + _room * RoomSize;               // the game may still be drawing the ones before
         _room = (_room + 1) % Rooms;
-        corners.CopyTo(new(start + 0x10, corners.Length));
+        corners.CopyTo(new(start + 0x20, corners.Length));
+        *(uint*)(start + 0x10) = _hungFor;
         for (var i = 0; i < 4; i++) *(int*)(start + 4 * i) = Math.Clamp(corners.Length - i * List, 0, List) / 3;
         Volatile.Write(ref *(nint*)(_notes + Hung), (nint)start);
         Volatile.Write(ref *(int*)(_notes + Town), town);
@@ -218,6 +222,9 @@ internal sealed unsafe class GameSky : IDisposable
     /// each time would soon write over those that the game still moves between two of its steps.</summary>
     public bool Ready => Works && _hungFor == Volatile.Read(ref *(uint*)(_notes + Seen)) + 1 && Volatile.Read(ref *(int*)(_notes + Live)) > 0;
     private uint _hungFor;
+
+    /// <summary>The game's step that it draws now. It goes up by one with each.</summary>
+    public uint Step => Works ? Volatile.Read(ref *(uint*)(_notes + Seen)) : 0;
 
     public void TakeDown()
     {

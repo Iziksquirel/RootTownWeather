@@ -5,7 +5,7 @@ A [ChaosGate](https://github.com/dotChaosGate/ChaosGate) plugin for .hack//Epita
 - **Day and night:** a day and a night last 4 hours each, with half an hour of dusk and of dawn between them. At night the shops, the lamps and some windows light up. Λ Carmina Gadelica stays at night, as it always was.
 - **Weather:** each town has its own, and it changes every half hour or so. Some of it is common, some is rare, and it is meant to be a surprise.
 - **The same for everyone:** all players with the plugin see the same sky at the same time.
-- **Δ Mac Anu's clock tower** shows the town's own time and strikes at its noon.
+- **Δ Mac Anu's clock tower** shows the town's own time and strikes every six hours of it: twelve at noon and midnight, six at six.
 - While Δ Mac Anu has its Christmas town, it gets winter weather.
 
 It also leaves out the white flash over the whole screen in areas with thunder, and the pale haze on far houses in the root towns.
@@ -16,6 +16,7 @@ They are in the plugin's settings, and on the AddOns page if you have the [AddOn
 
 - **Weather:** everything in the root towns on or off.
 - **Constellations:** the element symbols that sometimes show up in Λ Carmina Gadelica's sky.
+- **Clock:** a digital clock right under the map, in fields and dungeons too. **Clock time** picks what it shows: TWT (The World Time, the root towns' own, where a day takes 9 real hours), your Local Time, or the Server Time (US Eastern; the BBS shows UTC). It takes on Custom HUD's look if you use that.
 - **Thunder flash:** the game's white flash in areas with thunder. It is off unless you turn it on.
 - **Back to default**
 
@@ -24,7 +25,7 @@ They are in the plugin's settings, and on the AddOns page if you have the [AddOn
 - Only what you see and hear. Nobody else sees it, unless they have the plugin too.
 - Nothing is sent or received, nothing is automated, and no login data or server address is read. The weather is worked out from your PC's clock.
 - No game files are changed, and none are included. The sounds and the moon are made by the plugin itself. The places of windows and lamps were measured in the game's town models.
-- The sounds are as loud as the game's own effects are set.
+- The sounds follow the game's volume settings: thunder is as loud as the effects, the bell as loud as the effects or the music, whichever is set higher.
 
 ## How it works
 

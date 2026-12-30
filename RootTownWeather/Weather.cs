@@ -1,7 +1,7 @@
 namespace RootTownWeather;
 
 /// <summary>What the sky can do. Aurora, Rainbow and DiamondDust are not weather of their own: they are worked out on top of it.</summary>
-public enum Look { Clear, Meteors, Fog, HugeMoon, RedMoon, Rain, Snow, CloudBank, Storm, Aurora, Rainbow, BigShower, Blizzard, DiamondDust, Wind, Sunbeams, Fireflies, BlueFireflies, BlueMoon, DoubleRainbow }
+public enum Look { Clear, Meteors, Fog, HugeMoon, RedMoon, Rain, Snow, CloudBank, Storm, Aurora, Rainbow, BigShower, Blizzard, DiamondDust, Wind, Sunbeams, Fireflies, BlueFireflies, BlueMoon, DoubleRainbow, NightClouds }
 
 /// <summary>
 /// What the sky does at a moment, worked out from the world's clock alone. So everyone with the addon sees the same at the same time, and
@@ -44,8 +44,8 @@ public static class Weather
     /// <summary>One in ten of the turns at night has a big meteor shower, over all the towns at once. A night is eight whole turns.</summary>
     public static bool Big(long turn) => Mix(turn, 81) % 10 == 0;
 
-    /// <summary>Carmina's, in the other turns: of 18 there are 6 clear, 5 meteors, 4 fog, 1 a huge moon, 1 a red one and 1 a blue one. So each of them stays as many in 20.</summary>
-    public static Look Of(long turn) => (int)(Mix(turn, 1) % 18) switch { 0 => Look.BlueMoon, < 7 => Look.Clear, < 12 => Look.Meteors, < 16 => Look.Fog, 16 => Look.HugeMoon, _ => Look.RedMoon };
+    /// <summary>Carmina's, in the other turns: of 18 there are 5 clear, 4 meteors, 3 fog, 3 clouds, 1 a huge moon, 1 a red one and 1 a blue one.</summary>
+    public static Look Of(long turn) => (int)(Mix(turn, 1) % 18) switch { 0 => Look.BlueMoon, 6 or 11 or 15 => Look.NightClouds, < 7 => Look.Clear, < 12 => Look.Meteors, < 16 => Look.Fog, 16 => Look.HugeMoon, _ => Look.RedMoon };
 
     /// <summary>The weather now, the one it is changing from, and how far that is: 1 = all of the new one.</summary>
     public static (long Turn, Look Now, Look Before, float Part) At(Town town, double time)

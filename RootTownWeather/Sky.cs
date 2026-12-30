@@ -52,7 +52,7 @@ public sealed record Town(int Number, string Name, Vector2 Middle, float Wide, f
         Look.DiamondDust => Festive,
         Look.Aurora => AuroraSide != null,
         Look.Rainbow or Look.DoubleRainbow => RainbowSide != null,
-        _ => Turns == null ? look is <= Look.RedMoon or Look.BlueMoon : Array.Exists(Turns, t => t.Look == look),
+        _ => Turns == null ? look is <= Look.RedMoon or Look.BlueMoon or Look.NightClouds : Array.Exists(Turns, t => t.Look == look),
     };
 
     /// <summary>A direction where the houses leave room: which of the open sides, where in it, how high (0 to 1 each).</summary>
@@ -135,6 +135,7 @@ public sealed partial class Sky
         Corners.Clear();
         _lights = 0;
         if (town.Canals) Clock(camera, time, air);                        // first, so that fog goes before it
+        if (town.Canals) Lights(_ => PolesInWater(town, camera, time, air));
         if (town.Festive) Christmas(town, camera, time, air);
         else if (town.Cycle) Open(town, camera, time, air);
         else Night(town, camera, time, air, signs, signSince);
@@ -159,19 +160,29 @@ public sealed partial class Sky
             (huge, red, blue, moon, fog) = (huge * part, red * part, blue * part, moon * part, Math.Clamp(fog * 2 - 1, 0, 1));
             clear = 1 - fog;
         }
+        // the same with clouds: they have a moon of their own, small and white
+        var clouds = Much(Look.NightClouds);
+        if (clouds > 0 && moon > 0)
+        {
+            var part = Math.Clamp(moon * 2 - 1, 0, 1) / moon;
+            (huge, red, blue, moon, clouds) = (huge * part, red * part, blue * part, moon * part, Math.Clamp(clouds * 2 - 1, 0, 1));
+        }
         var rest = GameSkyMost - OverheadCorners - (fog > 0 ? NightSheets * Across * Down * 6 + SkylineCorners + FogLightCorners + 1000 : SignCorners) - (meteors > 0.019f ? MeteorCorners : 36) - (big > 0 ? BigCorners : 0) - GateCorners;
         Overhead(town, camera, 1 - 0.3f * red);
         // The brighter the moon, the fewer faint stars. In fog only some, and dim
         Stars(town, camera, time, clear * (1 - 0.35f * moon) + 0.55f * fog, rest);
         var moonTurn = air.Now is Look.HugeMoon or Look.RedMoon or Look.BlueMoon ? turn : turn - 1;
         if (moon > 0) Lights(_ => Moon(town, camera, moonTurn, huge, red, blue));      // in the lights' room, so that there are still stars
+        var cloudTurn = air.Now == Look.NightClouds ? turn : turn - 1;
+        if (clouds > 0) Lights(_ => Moon(town, camera, cloudTurn, 0, 0, 0, clouds));
         if (clear > 0.01f) Meteors(town, camera, time, turn, meteors, clear);
         if (big > 0.01f) BigShower(town, camera, time, air, big, clear);
         if (signs && fog <= 0)
         {
             var sign = signSince is { } since && time - since is >= 0 and < Weather.Shown and var age ? Ahead(since, (float)age) : Weather.Sign(time);
-            if (sign is { } s) Sign(town, camera, s.Sign, s.Age, s.Place, moon > 0 ? 1 - MoonSide(moonTurn) : (int)(s.Place % 2), clear);
+            if (sign is { } s) Sign(town, camera, s.Sign, s.Age, s.Place, moon > 0 ? 1 - MoonSide(moonTurn) : clouds > 0 ? 1 - MoonSide(cloudTurn) : (int)(s.Place % 2), clear);
         }
+        if (clouds > 0.003f) Lights(_ => NightClouds(town, camera, time, clouds, MoonWay(town, cloudTurn), clouds));
         if (fog <= 0.003f) GateLight(town, camera, time, 1.3f, 0);
         else
         {
@@ -219,6 +230,15 @@ public sealed partial class Sky
 
     // One that was asked for in the settings: the next in line each time
     private static (int Sign, float Age, ulong Place)? Ahead(double since, float age) => ((int)((long)(since / 7) % Weather.Signs), age, Weather.Mix((long)since, 6));
+
+    /// <summary>How long the game's step up to this picture is, in seconds. The game shows several pictures for each of its steps, so what moves also says how far it came in this one.</summary>
+    public double Step = 1 / 30.0;
+
+    /// <summary>Notes down for all corners from this one on that they have moved together.</summary>
+    private void Moved(int from, Vector3 by)
+    {
+        foreach (ref var c in System.Runtime.InteropServices.CollectionsMarshal.AsSpan(Corners)[from..]) c = c with { DX = c.DX + by.X, DY = c.DY + by.Y, DZ = c.DZ + by.Z };
+    }
 
     private static Corner At(Vector3 at, Vector3 colour, float alpha)
     {
@@ -332,11 +352,12 @@ public sealed partial class Sky
     // --- the moon ---
     private static int MoonSide(long turn) => (int)(Weather.Mix(turn, 23) % 2);
 
-    private void Moon(Town town, Camera camera, long turn, float huge, float red, float blue)
+    private static Vector3 MoonWay(Town town, long turn) => town.InTheOpen(MoonSide(turn), Weather.Unit(Weather.Mix(turn, 21)), Weather.Unit(Weather.Mix(turn, 22)));
+    private void Moon(Town town, Camera camera, long turn, float huge, float red, float blue, float small = 0)
     {
-        var way = town.Pin(camera.Eye, town.InTheOpen(MoonSide(turn), Weather.Unit(Weather.Mix(turn, 21)), Weather.Unit(Weather.Mix(turn, 22))));
-        var light = huge + red + blue;
-        var wide = (huge * 0.185f + red * 0.125f + blue * 0.150f) / light;                // the real one is 0.0045
+        var way = town.Pin(camera.Eye, MoonWay(town, turn));
+        var light = huge + red + blue + small;
+        var wide = (huge * 0.185f + red * 0.125f + blue * 0.150f + small * 0.055f) / light;                // the real one is 0.0045
         if (!camera.Facing(way, wide * 2.6f)) return;
         var (right, up) = Frame(way);
         var (warm, cold) = (red / light, blue / light);
@@ -392,7 +413,7 @@ public sealed partial class Sky
             if (!rare) away = from * Vector3.Dot(from, source) - source;  // straight away from the source, along the sky
             if (away.LengthSquared() < 0.02f) continue;
             var run = Vector3.Normalize(away) * ((fire ? 0.55f : 0.30f) + 0.25f * U(8));
-            Streak(town, camera, from, run, t, clear * (0.65f + 0.35f * U(9)), fire);
+            Streak(town, camera, from, run, t, (float)(Step / length), clear * (0.65f + 0.35f * U(9)), fire);
         }
     }
 
@@ -416,11 +437,11 @@ public sealed partial class Sky
             var from = Direction(U(4) < 0.4f ? town.Open[(int)(U(5) * town.Open.Length)].Middle + 1.3f * (U(6) - 0.5f) : U(6) * MathF.Tau, 0.22f + 0.95f * U(7));
             var away = from * Vector3.Dot(from, source) - source;         // straight away from the source, along the sky
             if (away.LengthSquared() < 0.02f) continue;
-            Streak(town, camera, from, Vector3.Normalize(away) * ((fire ? 0.70f : 0.34f) + 0.36f * U(8) * U(8)), t, clear * (0.60f + 0.50f * U(9)), fire);
+            Streak(town, camera, from, Vector3.Normalize(away) * ((fire ? 0.70f : 0.34f) + 0.36f * U(8) * U(8)), t, (float)(Step / length), clear * (0.60f + 0.50f * U(9)), fire);
         }
     }
 
-    private void Streak(Town town, Camera camera, Vector3 from, Vector3 run, float t, float strength, bool fire)
+    private void Streak(Town town, Camera camera, Vector3 from, Vector3 run, float t, float step, float strength, bool fire)
     {
         const int steps = 6;
         var light = strength * MathF.Min(1, MathF.Min(t / 0.15f, (1 - t) / 0.45f));
@@ -432,8 +453,13 @@ public sealed partial class Sky
         Corner C(int i, float wide)                                       // widest and brightest at its head
         {
             var k = i / (float)steps;
-            var way = Way(tail + (head - tail) * k);
-            return At(camera.Eye + (way + side * (wide * (fire ? 2.4f : 1) * (0.0004f + 0.0022f * k))) * (town.Behind(way, 0.90f) * town.ToSky(camera.Eye, way)), Vector3.Lerp(cold, hot, k * k), light * k * k);
+            Vector3 On(float v)
+            {
+                var way = Way(v);
+                return camera.Eye + (way + side * (wide * (fire ? 2.4f : 1) * (0.0004f + 0.0022f * k))) * (town.Behind(way, 0.90f) * town.ToSky(camera.Eye, way));
+            }
+            var (at, was) = (On(tail + (head - tail) * k), On(MathF.Max(0, tail - step) + (head - step - MathF.Max(0, tail - step)) * k));
+            return At(at, Vector3.Lerp(cold, hot, k * k), light * k * k) with { DX = at.X - was.X, DY = at.Y - was.Y, DZ = at.Z - was.Z };
         }
         for (var i = 0; i < steps; i++) Corners.AddRange([C(i, -1), C(i, 1), C(i + 1, 1), C(i, -1), C(i + 1, 1), C(i + 1, -1)]);
     }

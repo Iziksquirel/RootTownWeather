@@ -42,7 +42,7 @@ public sealed partial class Sky
 
     private void Canal(Town town, Camera camera, double time, Air air, float rain)
     {
-        if (rain > 0.01f) RingsOnWater(camera, time, rain, air.Lit(new(0.85f, 0.90f, 0.95f), new(0.45f, 0.52f, 0.68f)));
+        if (rain > 0.01f) { Lights(_ => RingsOnWater(camera, time, rain, air.Lit(new(0.85f, 0.90f, 0.95f), new(0.45f, 0.52f, 0.68f)), true)); RingsOnWater(camera, time, rain, air.Lit(new(0.85f, 0.90f, 0.95f), new(0.45f, 0.52f, 0.68f)), false); }
         var night = Math.Clamp(air.Hour.Night + 0.15f * rain, 0, 1);
         if (night > 0.05f)
         {
@@ -216,27 +216,28 @@ public sealed partial class Sky
     }
 
     // --- rain on the water ---
-    private void RingsOnWater(Camera camera, double time, float much, Vector3 colour)
+    private void RingsOnWater(Camera camera, double time, float much, Vector3 colour, bool distant)
     {
-        const float box = 2400;
+        // near ones, and coarser ones over the canals farther off
+        var (box, many, most, sides, ahead) = distant ? (7000f, 700, 90, RingSides / 2, 2600f) : (2400f, 260, Rings, RingSides, 700f);
         var drawn = 0;
-        for (var i = 0; i < 260 && drawn < Rings; i++)
+        for (var i = distant ? 1000 : 0; i < (distant ? 1000 + many : many) && drawn < most; i++)
         {
             var life = 0.9 + 0.5 * Weather.Unit(Weather.Mix(i, 300));
             var count = (long)Math.Floor(time / life + i * 0.37);
             var t = (float)(time / life + i * 0.37 - count);
             float U(int k) => Weather.Unit(Weather.Mix(count * 260 + i, 301 + k));
             if (U(2) > much) continue;
-            static float Near(float at, float eye) => at + MathF.Round((eye - at) / box) * box;
-            var middle = new Vector3(Near(U(0) * box, camera.Eye.X + camera.Ahead.X * 700), Near(U(1) * box, camera.Eye.Y + camera.Ahead.Y * 700), Water);
+            float Near(float at, float eye) => at + MathF.Round((eye - at) / box) * box;
+            var middle = new Vector3(Near(U(0) * box, camera.Eye.X + camera.Ahead.X * ahead), Near(U(1) * box, camera.Eye.Y + camera.Ahead.Y * ahead), Water);
             var way = middle - camera.Eye;
             var far = way.Length();
-            if (!camera.Facing(way / far, 0.05f)) continue;
+            if (!camera.Facing(way / far, 0.05f) || distant && far < 1300) continue;
             drawn++;
             var (r, wide) = (8 + 46 * t, 5 + far * 0.002f);
-            var light = 0.5f * (1 - t) * Math.Clamp((box * 0.75f - far) / 500, 0, 1);
-            Corner C(int k, float q, float a) { var (s, c) = MathF.SinCos(k * MathF.Tau / RingSides); return At(middle + new Vector3(c, s, 0) * q, colour, a); }
-            for (var k = 0; k < RingSides; k++) Four(C(k, r, 0), C(k, r + wide, light), C(k + 1, r + wide, light), C(k + 1, r, 0));
+            var light = 0.5f * (1 - t) * Math.Clamp((box * 0.75f - far) / 500, 0, 1) * (distant ? 0.8f * Math.Clamp((far - 1300) / 500, 0, 1) : 1);
+            Corner C(int k, float q, float a) { var (s, c) = MathF.SinCos(k * MathF.Tau / sides); return At(middle + new Vector3(c, s, 0) * q, colour, a); }
+            for (var k = 0; k < sides; k++) Four(C(k, r, 0), C(k, r + wide, light), C(k + 1, r + wide, light), C(k + 1, r, 0));
         }
     }
 
@@ -264,6 +265,63 @@ public sealed partial class Sky
                     if (Free < 6 || Vector3.Dot(middle, camera.Ahead) < -cell || middle.Length() > cell * 1.5f && !camera.Facing(Vector3.Normalize(middle), 0.5f * cell / middle.Length() + 0.05f)) continue;
                     Four(C(x, y), C(x + 1, y), C(x + 1, y + 1), C(x, y + 1));
                 }
+        }
+    }
+}
+
+// The wooden poles in the canals go on far below the water in the game, but its water hides all that is under it, so they looked cut off and as if they floated.
+public sealed partial class Sky
+{
+    private static readonly (float Z, float Light, float Water)[] Under = [(Poles.High, 0.78f, 0), (-104, 0.92f, 0.10f), (-150, 0.80f, 0.32f), (-220, 0.48f, 0.62f), (Poles.Low, 0, 0.9f)];
+    private const int PoleCorners = 35 * 4 * 2 * 6;
+
+    /// <summary>Shows them through the water, fading with the depth. What is drawn lies on the water, where the eye would see each spot of the pole through it.</summary>
+    private void PolesInWater(Town town, Camera camera, double time, Air air)
+    {
+        const float far = 7000;
+        var eye = camera.Eye;
+        if (eye.Z < Water + 30) return;
+        var shade = air.Shade(town);
+        var water = new Vector3(0.08f, 0.15f, 0.15f) * shade.Water;
+        foreach (var (top, deep, painted) in Poles.All)
+        {
+            var way = new Vector2(top[0] - eye.X, top[1] - eye.Y);
+            var off = way.Length();
+            if (off > far || off < 40 || !camera.Sees(new(top[0], top[1], -200), 200)) continue;
+            way /= off;
+            var side = new Vector2(way.Y, -way.X);
+            // the pole's two edges as seen from here
+            (Vector2 A, Vector2 B) Edges(short[] p)
+            {
+                var (a, b) = (new Vector2(p[0], p[1]), new Vector2(p[0], p[1]));
+                for (var i = 2; i < p.Length; i += 2)
+                {
+                    var q = new Vector2(p[i], p[i + 1]);
+                    if (Vector2.Dot(q, side) < Vector2.Dot(a, side)) a = q;
+                    if (Vector2.Dot(q, side) > Vector2.Dot(b, side)) b = q;
+                }
+                return (a, b);
+            }
+            var (high, low) = (Edges(top), Edges(deep));
+            // each side is painted as bright as the sun of the file made it
+            Vector3 Side(int k, float much) => new Vector3(painted[3 * k], painted[3 * k + 1], painted[3 * k + 2]) * (much * much / 255);
+            var wood = (Side(way.X < 0 ? 0 : 2, way.X) + Side(way.Y < 0 ? 1 : 3, way.Y)) * 1.35f * shade.Ground;
+            var strong = Math.Clamp((far - off) / 2000, 0, 1);
+            Corner C(int k, float across)
+            {
+                var (z, light, wet) = Under[k];
+                var u = (z - Poles.High) / (Poles.Low - Poles.High);
+                var at = Vector2.Lerp(Vector2.Lerp(high.A, high.B, across), Vector2.Lerp(low.A, low.B, across), u);
+                at += side * (5 * u * (float)Math.Sin(time * 1.3 % Math.Tau + top[0] * 0.7 + z * 0.03));     // the water moves
+                var spot = new Vector3(at, z);
+                var colour = Vector3.Lerp(wood * (across == 0.5f ? 0.92f : 0.72f), water, wet);
+                return At(eye + (spot - eye) * ((eye.Z - Water) / (eye.Z - z)), colour, light * strong);
+            }
+            for (var k = 0; k + 1 < Under.Length; k++)
+            {
+                Four(C(k, 0), C(k, 0.5f), C(k + 1, 0.5f), C(k + 1, 0));
+                Four(C(k, 0.5f), C(k, 1), C(k + 1, 1), C(k + 1, 0.5f));
+            }
         }
     }
 }

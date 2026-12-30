@@ -38,7 +38,7 @@ public sealed partial class Sky
         var least = Math.Clamp(covered * 3, 0, 1);
         var starRoom = stars > 0.01f ? (int)((air.Aurora > 0.01f ? 1700 : 2500) - 900 * least) : 0;
         var sky = starRoom + (stars > 0.01f ? 36 : 0) + (night > 0.05f ? NightCorners : 0) + (air.Aurora > 0.01f ? AuroraCorners : 0) + (hour.Gold > 0.01f ? GlowCorners : 0) + (snow > 0.01f ? GreyCorners : 0) + (thick > 0.003f ? WinterFog : 0);
-        var falls = storm > 0.01f ? night > 0.05f ? 2200 : 4000 : snow > 0.01f ? night > 0.05f ? 2400 : 4200 : dust > 0.01f ? 900 : 0;
+        var falls = storm > 0.01f ? night > 0.05f ? 2200 : 4000 : snow > 0.01f ? night > 0.05f ? 2400 : 4200 : dust > 0.01f ? 1100 : 0;
         _parts.Clear();
         _parts.Add((1, 0, Corners.Count));                                // the clock on the tower, drawn before
         // Lights and windows have their own room, enough for all of them whichever way one looks
@@ -85,13 +85,16 @@ public sealed partial class Sky
             var blows = wild > 0.5f;
             Part(7, WinterFog, WinterFog, _ => Fog(camera, blows ? Gusty(time) : time, MathF.Min(1, thick), colour, town.FogFrom + 100 * wild, to, town.FogTop, camera.Eye.Z - 200, blows ? 24 : 1, WinterSheets, blows ? 1.35f : -0.6f, 0.6f));
         }
-        if (falls > 0)
-            Part(14, falls, 60, room =>
+        for (var round = falls > 0 ? Rounds.Length - 1 : -1; round >= 0; round--)
+        {
+            var r = round;                                                // the far ones first, from room that the lights leave
+            Part(14 - r, r == 0 ? falls : 3000, 60, room =>
             {
-                if (storm > 0.01f) Blizzard(camera, time, storm, air.Lit(new(0.93f, 0.96f, 1), new(0.60f, 0.66f, 0.82f)), room);
-                else if (snow > 0.01f) BigFlakes(camera, time, snow, air.Lit(new(1, 1, 1), new(0.60f, 0.66f, 0.84f)), room);
-                else Dust(camera, time, dust, room);
+                if (storm > 0.01f) Blizzard(camera, time, storm, air.Lit(new(0.93f, 0.96f, 1), new(0.60f, 0.66f, 0.82f)), r, room);
+                else if (snow > 0.01f) BigFlakes(camera, time, snow, air.Lit(new(1, 1, 1), new(0.60f, 0.66f, 0.84f)), r, room);
+                else Dust(camera, time, dust, r, room);
             });
+        }
 
         // far things first
         _drawn.Clear();
@@ -183,23 +186,30 @@ public sealed partial class Sky
     }
 
     // --- big flakes: slow, no wind, swaying as they come down ---
-    private void BigFlakes(Camera camera, double time, float much, Vector3 colour, int room)
+    private void BigFlakes(Camera camera, double time, float much, Vector3 colour, int round, int room)
     {
         const float box = 1700, tall = 1100;
         var t = (float)(time % 36000);
         var most = Corners.Count + room;
-        Falling(camera, (int)(1500 * much), 75, box, tall, i =>
+        Everywhere(camera, round, 1500 * much * (round == 0 ? 1 : 0.8f), 75, box, tall, time, (now, i, b, h) =>
         {
+            var t = (float)(now % 36000);
             var u = Weather.Unit(Weather.Mix(i, 76));
-            return new(48 * MathF.Sin(t * (0.35f + 0.4f * u) + i), 48 * MathF.Cos(t * (0.30f + 0.5f * u) + 2 * i), -(float)(time * (52 + 34 * u) % tall));
-        }, (i, at, far) =>
+            return new(48 * MathF.Sin(t * (0.35f + 0.4f * u) + i), 48 * MathF.Cos(t * (0.30f + 0.5f * u) + 2 * i), -(float)(now * (52 + 34 * u) % h));
+        }, (i, at, far, seen) =>
         {
             var sides = far < 800 ? 6 : 4;
             if (Corners.Count > most - sides * 3) return;
             var u = Weather.Unit(Weather.Mix(i, 77));
             var size = MathF.Max(4.2f + 4.6f * u * u, far * 0.0036f);
-            var light = 0.92f * Math.Clamp((box * 0.55f - far) / 250, 0, 1) * Math.Clamp((far - 130) / 160, 0, 1);
+            var light = 0.92f * seen * Math.Clamp((far - 130) / 160, 0, 1);
             if (light < 0.02f) return;
+            if (round > 1)                                                // only a dot from there
+            {
+                var (x, y) = (camera.Right * size, camera.Up * size);
+                Four(At(at - x, colour, light * 0.5f), At(at + y, colour, light), At(at + x, colour, light * 0.5f), At(at - y, colour, light));
+                return;
+            }
             var spin = t * (0.4f + u) + i;
             Corner C(int k, float a) { var (s, c) = MathF.SinCos(spin + k * MathF.Tau / sides); return At(at + (camera.Right * c + camera.Up * s) * (size * 1.7f), colour, a); }
             if (sides == 6) for (var k = 0; k < 6; k++) Corners.AddRange([At(at, colour, light), C(k, 0), C(k + 1, 0)]);   // soft at the rim
@@ -208,18 +218,17 @@ public sealed partial class Sky
     }
 
     // --- blizzard: flakes that fly past in streaks, with the wind ---
-    private void Blizzard(Camera camera, double time, float much, Vector3 colour, int room)
+    private void Blizzard(Camera camera, double time, float much, Vector3 colour, int round, int room)
     {
         const float box = 1700, tall = 900;
-        var w = Gusty(time);
         var most = Corners.Count + room;
         var wind = new Vector3(-0.873f, -0.488f, 0);
-        Falling(camera, (int)(2300 * much), 78, box, tall, i =>
+        Everywhere(camera, round, 2300 * much * (round == 0 ? 1 : 0.6f), 78, box, tall, time, (now, i, b, h) =>
         {
             var u = Weather.Unit(Weather.Mix(i, 79));
-            var run = w * (900 + 500 * u);
-            return new((float)(run * wind.X % box), (float)(run * wind.Y % box), -(float)(time * (150 + 130 * u) % tall) + 30 * MathF.Sin((float)(time * (1.5 + u) % Math.Tau) + i));
-        }, (i, at, far) =>
+            var run = Gusty(now) * (900 + 500 * u);
+            return new((float)(run * wind.X % b), (float)(run * wind.Y % b), -(float)(now * (150 + 130 * u) % h) + 30 * MathF.Sin((float)(now * (1.5 + u) % Math.Tau) + i));
+        }, (i, at, far, seen) =>
         {
             if (Corners.Count > most - 12) return;
             var u = Weather.Unit(Weather.Mix(i, 80));
@@ -227,40 +236,44 @@ public sealed partial class Sky
             var side = Vector3.Cross(way, camera.Ahead);
             if (side.LengthSquared() < 0.02f) side = camera.Right;            // coming straight at the eye
             side = Vector3.Normalize(side) * MathF.Max(1.8f + 1.4f * u, far * 0.0030f);
-            var light = 0.85f * Math.Clamp((box * 0.55f - far) / 300, 0, 1) * Math.Clamp((far - 190) / 220, 0, 1);
+            var light = 0.85f * seen * MathF.Exp(-MathF.Max(0, far - 900) / 3200) * Math.Clamp((far - 190) / 220, 0, 1);
             if (light < 0.02f) return;
             // bright only in the middle and gone at the whole rim, or up close they look like splinters
             var (tail, head) = (At(at - way * (11 + 9 * u), colour, 0), At(at + way * (8 + 5 * u), colour, 0));
+            if (round > 0) { Four(tail, At(at + side, colour, light), head, At(at - side, colour, light)); return; }
             var (a, b, heart) = (At(at - side, colour, 0), At(at + side, colour, 0), At(at, colour, light));
             Corners.AddRange([heart, tail, a, heart, a, head, heart, head, b, heart, b, tail]);
         });
     }
 
     // --- diamond dust: tiny crystals that hang in the cold air and flash when they turn to the low sun ---
-    private void Dust(Camera camera, double time, float much, int room)
+    private void Dust(Camera camera, double time, float much, int round, int room)
     {
         const float box = 1300, tall = 700;
         var t = (float)(time % 36000);
         var most = Corners.Count + room;
-        Falling(camera, 2600, 82, box, tall, i =>
+        bool Flashes(int i) => MathF.Sin(t * (0.9f + 1.5f * Weather.Unit(Weather.Mix(i, 84))) + 7.3f * i) >= 0.86f;   // most are dark at any moment
+        Everywhere(camera, round, round switch { 0 => 1300, 1 => 5200, _ => 6400 }, 82, box, tall, time, (now, i, b, h) =>
         {
+            var t = (float)(now % 36000);
             var u = Weather.Unit(Weather.Mix(i, 83));
-            return new((float)(time * 7 % box) + 14 * MathF.Sin(t * 0.5f + i), 14 * MathF.Cos(t * (0.3f + 0.3f * u) + i), -(float)(time * (9 + 10 * u) % tall));
-        }, (i, at, far) =>
+            return new((float)(now * 7 % b) + 14 * MathF.Sin(t * 0.5f + i), 14 * MathF.Cos(t * (0.3f + 0.3f * u) + i), -(float)(now * (9 + 10 * u) % h));
+        }, (i, at, far, seen) =>
         {
+            if (Corners.Count > most - 12) return;
             var u = Weather.Unit(Weather.Mix(i, 84));
             var flash = MathF.Sin(t * (0.9f + 1.5f * u) + 7.3f * i);
-            if (flash < 0.86f || Corners.Count > most - 12) return;
             flash = (flash - 0.86f) / 0.14f;
-            var light = much * flash * flash * Math.Clamp((box * 0.55f - far) / 250, 0, 1) * Math.Clamp((far - 60) / 60, 0, 1);
+            var light = much * (round == 0 ? flash * flash : MathF.Min(1, 1.3f * flash)) * seen * Math.Clamp((far - 60) / 60, 0, 1);
             if (light < 0.03f) return;
             var colour = (i % 7) switch { 0 => new Vector3(1, 0.86f, 0.62f), 1 => new(0.72f, 0.90f, 1), 2 => new(1, 0.80f, 0.90f), _ => new(1, 0.99f, 0.95f) };
-            var small = MathF.Max(0.9f, far * 0.0014f);
+            var small = MathF.Max(0.9f, far * (round == 0 ? 0.0014f : 0.0017f));
             var big = small * (2.5f + 4 * flash * (0.4f + 0.6f * u));
             // a point with four thin rays
             Corner P(float x, float y, float a) => At(at + camera.Right * x + camera.Up * y, colour, a * light);
             Corners.AddRange([P(-big, 0, 0), P(0, small, 1), P(0, -small, 1), P(big, 0, 0), P(0, -small, 1), P(0, small, 1)]);
+            if (round == 2 && i % 3 != 0) return;                         // far off mostly only the long rays can be told
             Corners.AddRange([P(0, big, 0), P(small, 0, 1), P(-small, 0, 1), P(0, -big, 0), P(-small, 0, 1), P(small, 0, 1)]);
-        });
+        }, Flashes);
     }
 }
