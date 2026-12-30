@@ -40,6 +40,15 @@ public sealed record Camera
         var w = Vector3.Dot(way, Ahead);
         return w > 0 && MathF.Abs(Vector3.Dot(way, Right)) < (Wide * 1.6f + more) * w + more && MathF.Abs(Vector3.Dot(way, Up)) < (High * 1.25f + more) * w + more;
     }
+
+    /// <summary>Whether any of something this large can be in the picture, or come in with the next turn of the camera. Facing asks only for its middle, so large things that are near would vanish while their edge is still seen.</summary>
+    public bool Sees(Vector3 at, float size)
+    {
+        var way = at - Eye;
+        var w = Vector3.Dot(way, Ahead);
+        bool In(float off, float wide) => MathF.Abs(off) < MathF.Max(0, w) * wide + size * MathF.Sqrt(1 + wide * wide);
+        return w > -size && In(Vector3.Dot(way, Right), Wide * 1.3f) && In(Vector3.Dot(way, Up), High * 1.3f);
+    }
 }
 
 /// <summary>

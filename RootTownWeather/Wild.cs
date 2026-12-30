@@ -5,8 +5,9 @@ namespace RootTownWeather;
 /// <summary>Wind, sunbeams and fireflies: Dun Loireag has them, and Fort Ouph sees the wind and the sunbeams from above, in the clouds below it.</summary>
 public sealed partial class Sky
 {
+    private const int IsleSides = 14, IsleRings = 5, IsleWisps = 16;
     private const int Leaves = 260, Wisps = 30, Banks = 16, WispSides = 10, Shafts = 24, Gaps = 15, GapSides = 14, FlySides = 8;
-    public const int LeafCorners = Leaves * 6, WispCorners = 20 * WispSides * 9, BrokenCorners = 40 * WispSides * 9, ShaftCorners = Shafts * 36, GapCorners = Gaps * GapSides * 15;
+    public const int LeafCorners = Leaves * 6, WispCorners = Wisps * WispSides * 9, IsleCorners = IsleWisps * IsleSides * (3 + 6 * (IsleRings - 1)), BrokenCorners = 4 * Banks * WispSides * 9, ShaftCorners = Shafts * 36, GapCorners = Gaps * GapSides * 15;
     private static readonly Vector3 Blows = Vector3.Normalize(new(0.86f, 0.51f, 0)), Across0 = new(-Blows.Y, Blows.X, 0);
     private static readonly Vector3[] LeafColours = [new(0.36f, 0.50f, 0.16f), new(0.55f, 0.58f, 0.18f), new(0.62f, 0.42f, 0.16f), new(0.48f, 0.60f, 0.24f), new(0.70f, 0.50f, 0.20f)];
 
@@ -43,35 +44,60 @@ public sealed partial class Sky
     {
         static float U(int i, int k) => Weather.Unit(Weather.Mix(i, k));
         var over = Weather.Over(town);
+        var count = over ? IsleWisps : Wisps;
         var (high, reach) = over ? (town.CloudSea - 190, 19000f) : (5200f, 15000f);
-        var room = WispCorners;
-        for (var i = 0; i < Wisps && room >= WispSides * 9; i++)
+        for (var i = 0; i < count; i++)
         {
             var x = (float)((U(i, 181) * 2 * reach + time * (1100 + 500 * U(i, 182))) % (2 * reach)) - reach;
-            var lane = ((i * 7 % Wisps + U(i, 183)) / Wisps * 2 - 1) * reach * 0.92f;
+            var lane = ((i * 7 % count + U(i, 183)) / count * 2 - 1) * reach * 0.92f;
             var middle = Blows * x + Across0 * lane + new Vector3(0, 0, high + (over ? 70 : 240) * U(i, 184));
             var soft = much * Math.Clamp((1 - MathF.Sqrt(x * x + lane * lane) / reach) * 4, 0, 1) * (over ? 0.60f + 0.35f * U(i, 185) : 0.30f + 0.25f * U(i, 185));
-            var (lang, wide) = (reach * (0.07f + 0.05f * U(i, 186)), reach * (0.028f + 0.028f * U(i, 187)));
-            if (soft < 0.01f || !camera.Facing(Vector3.Normalize(middle - camera.Eye), 0.35f)) continue;
-            room -= WispSides * 9;
-            Cloud(middle, Blows * lang, Across0 * wide, wide * (over ? 0.12f : -0.3f), colour, colour * 0.9f, soft, i);
+            var (lang, wide) = (reach * ((over ? 0.055f : 0.07f) + 0.05f * U(i, 186)), reach * (0.028f + 0.028f * U(i, 187)));
+            if (soft < 0.01f || !camera.Sees(middle, lang * 1.3f)) continue;
+            Cloud(middle, Blows * lang, Across0 * wide, wide * (over ? 0.12f : -0.3f), colour, colour * 0.9f, soft, i, over);
         }
     }
 
-    // A flat soft cloud with a ragged edge
-    private void Cloud(Vector3 middle, Vector3 along, Vector3 across, float thick, Vector3 colour, Vector3 edge, float soft, int kind)
+    // The islands of Fort Ouph where the clouds below it are: x, y and how wide. A flat cloud would be cut off straight at their walls, so it gets thin before it reaches one
+    private static readonly Vector3[] Islands = [new(-2750, -15750, 2215), new(3285, -15204, 2270), new(-8269, -9635, 2573), new(7607, -9313, 2007), new(0, -7725, 2208), new(13043, -6176, 1809), new(-12000, -5423, 1837), new(-3750, -5125, 1398), new(3750, -5125, 1398),
+        new(0, 0, 2675), new(-6562, 0, 2096), new(6562, 0, 2096), new(-13875, 3750, 2281), new(13281, 5272, 2185), new(-5000, 5375, 839), new(0, 6562, 2096), new(5000, 5375, 839), new(-5028, 9472, 2197), new(5027, 9472, 2197), new(-12625, 9625, 2151), new(11469, 10969, 2133), new(-3050, 16650, 1826), new(2511, 18989, 1961)];
+    // The open places between them, for the holes: x, y and how far it is to the next island
+    private static readonly Vector3[] Openings = [new(-3600, -11200, 2300), new(9000, -5200, 2300), new(-7600, -4800, 2300), new(12000, -2200, 2300), new(-14000, -1800, 2300), new(-9200, 3600, 2300), new(8800, 3800, 2300), new(-600, 11000, 2300), new(2800, 13400, 2300),
+        new(3400, -10600, 2244), new(-8800, 11400, 2039), new(-8800, 7600, 2013), new(-10200, -2000, 1965), new(9000, 7600, 1965), new(0, -12400, 1954)];
+    /// <summary>Moves a corner that lies inside an island out to its wall, and tells how thick the cloud may be there: 0 at a wall, 1 from 1200 away on.</summary>
+    private static float Around(ref Vector3 at)
     {
-        Corner P(float ring, int k)
+        var free = 1200f;
+        foreach (var i in Islands)
         {
-            k %= WispSides;
-            var (sin, cos) = MathF.SinCos(k * MathF.Tau / WispSides);
-            var rag = ring * (1 + 0.16f * MathF.Sin(k * 2.7f + kind) + 0.10f * MathF.Sin(k * 1.9f + 2 * kind));
-            return At(middle + along * (cos * rag) + across * (sin * rag) + new Vector3(0, 0, thick * (1 - ring)), Vector3.Lerp(colour, edge, ring), ring > 0.9f ? 0 : ring > 0 ? soft * 0.85f : soft);
+            var off = new Vector2(at.X - i.X, at.Y - i.Y);
+            var far = MathF.Max(1, off.Length());
+            if (far < i.Z + 40) { off *= (i.Z + 40) / far; at = new(i.X + off.X, i.Y + off.Y, at.Z); return 0; }
+            free = MathF.Min(free, far - i.Z - 40);
         }
-        for (var k = 0; k < WispSides; k++)
+        return Ease(free / 1200);
+    }
+
+    // A flat soft cloud with a ragged edge
+    private void Cloud(Vector3 middle, Vector3 along, Vector3 across, float thick, Vector3 colour, Vector3 edge, float soft, int kind, bool islands = false)
+    {
+        // around the islands it needs small pieces, so that it is thin at their walls and not only at its own corners
+        var (sides, rings) = islands ? (IsleSides, IsleRings) : (WispSides, 2);
+        Corner P(int row, int k)
         {
-            Corners.AddRange([P(0, 0), P(0.55f, k), P(0.55f, k + 1)]);
-            Four(P(0.55f, k), P(1, k), P(1, k + 1), P(0.55f, k + 1));
+            var a = k % sides * MathF.Tau / sides;
+            var (sin, cos) = MathF.SinCos(a);
+            var ring = islands ? row / (float)rings : row switch { 0 => 0, 1 => 0.55f, _ => 1 };
+            var bump = a * WispSides / MathF.Tau;
+            var rag = ring * (1 + (islands ? 0.12f * MathF.Sin(a * 3 + kind) + 0.08f * MathF.Sin(a * 5 + 2 * kind) : 0.16f * MathF.Sin(bump * 2.7f + kind) + 0.10f * MathF.Sin(bump * 1.9f + 2 * kind)));
+            var at = middle + along * (cos * rag) + across * (sin * rag) + new Vector3(0, 0, thick * (1 - ring));
+            var much = islands ? Around(ref at) * Ease(1 - ring) : ring > 0.9f ? 0 : ring > 0 ? 0.85f : 1;
+            return At(at, Vector3.Lerp(colour, edge, ring), soft * much);
+        }
+        for (var k = 0; k < sides; k++)
+        {
+            Corners.AddRange([P(0, 0), P(1, k), P(1, k + 1)]);
+            for (var row = 1; row < rings; row++) Four(P(row, k), P(row + 1, k), P(row + 1, k + 1), P(row, k + 1));
         }
     }
 
@@ -79,16 +105,14 @@ public sealed partial class Sky
     private void Broken(Town town, Camera camera, double time, float much, Vector3 rim, Vector3 middle)
     {
         static float U(int i, int k) => Weather.Unit(Weather.Mix(i, k));
-        var room = BrokenCorners;
-        for (var i = 0; i < Banks * 4 && room >= WispSides * 9; i++)
+        for (var i = 0; i < Banks * 4; i++)
         {
             var bank = i / 4;
             var (s, c) = MathF.SinCos((bank + 0.5f * U(bank, 221)) * 2.39996f + (float)(time * 0.0009 % MathF.Tau));
             var far = 13500 * MathF.Sqrt((bank + 0.5f) / Banks);
             var at = new Vector3(c * far, s * far, 5600 - far * 0.13f + 160 * (i % 4)) + new Vector3(1700 * (U(i, 222) - 0.5f) * 2, 1700 * (U(i, 223) - 0.5f) * 2, 0);
-            if (!camera.Facing(Vector3.Normalize(at - camera.Eye), 0.35f)) continue;
-            room -= WispSides * 9;
             var size = 1300 + 1000 * U(i, 224);
+            if (!camera.Sees(at, size * 1.6f)) continue;
             Cloud(at, new(size * 1.25f, 0, 0), new(0, size, 0), -size * 0.10f, middle, rim, much * 0.72f, i);
         }
     }
@@ -130,10 +154,9 @@ public sealed partial class Sky
         var (sin0, cos0) = MathF.SinCos(town.SunSide);
         for (var i = 0; i < Gaps; i++)
         {
-            var (s, c) = MathF.SinCos((i + 0.6f * U(i, 201)) * MathF.Tau / Gaps + (float)(time * 0.0006 % MathF.Tau));
-            var far = 4600 + 9500 * U(i, 202);
-            var middle = new Vector3(c * far, s * far, town.CloudSea - 40);
-            var size = 1100 + 1300 * U(i, 203);
+            var middle = new Vector3(Openings[i].X, Openings[i].Y, town.CloudSea - 60);
+            var size = Openings[i].Z * (0.50f + 0.09f * U(i, 203));       // its ragged rim reaches 1.69 times as far
+            if (!camera.Sees(middle + new Vector3(0, 0, 1800), 4200)) continue;
             Corner P(int ring, int k)
             {
                 k %= GapSides;

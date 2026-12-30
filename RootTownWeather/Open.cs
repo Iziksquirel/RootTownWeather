@@ -167,8 +167,10 @@ public sealed partial class Sky
             var (day, dark) = (new Vector3(0.40f, 0.43f, 0.51f) * storm + new Vector3(0.52f, 0.56f, 0.63f) * rainy, new Vector3(0.085f, 0.10f, 0.17f) * storm + new Vector3(0.10f, 0.12f, 0.20f) * rainy);
             Storm(town, camera, time, Math.Min(1, storm + 0.95f * rainy), air.Lit(day / towers, dark / towers), storm, (storm + 0.75f * rainy) / towers);
         }
-        if (snowy > 0.01f) Lights(_ => Puffs(town, camera, time, snowy, air.Lit(new(1, 1, 1.02f), new(0.27f, 0.33f, 0.52f)), air.Lit(new(0.50f, 0.59f, 0.78f), new(0.10f, 0.13f, 0.24f))));
-        if (wind > 0.01f && air.Over) Lights(_ => Puffs(town, camera, time, wind, air.Lit(new(1, 1, 1.02f), new(0.27f, 0.33f, 0.52f)), air.Lit(new(0.50f, 0.59f, 0.78f), new(0.10f, 0.13f, 0.24f)), true));
+        // at dusk and dawn the big clouds are lit red from the side
+        var red = Vector3.Lerp(Vector3.One, new(1.02f, 0.66f, 0.56f), hour.Gold * (1 - hour.Night * 0.6f));
+        if (snowy > 0.01f) Lights(_ => Puffs(town, camera, time, snowy, air.Lit(new(1, 1, 1.02f), new(0.27f, 0.33f, 0.52f)) * red, air.Lit(new(0.50f, 0.59f, 0.78f), new(0.10f, 0.13f, 0.24f))));
+        if (wind > 0.01f && air.Over) Lights(_ => Puffs(town, camera, time, wind, air.Lit(new(1, 1, 1.02f), new(0.27f, 0.33f, 0.52f)) * red, air.Lit(new(0.50f, 0.59f, 0.78f), new(0.10f, 0.13f, 0.24f)), true));
         if (bank > 0.01f) Grey(town, camera, time, bank, air.Lit(town.FogColour, NightBank));
         if (covered > 0.01f) Grey(town, camera, time, covered * 0.9f, air.Lit(rain > snow ? new(0.50f, 0.55f, 0.61f) : new(0.68f, 0.73f, 0.79f), Vector3.Lerp(new(0.055f, 0.07f, 0.115f), NightFog, fog)) * (1 - 0.24f * above), above);
         if (above > 0.01f) Lightning(town, camera, time, above);
@@ -274,44 +276,57 @@ public sealed partial class Sky
         }
     }
 
-    // While it snows in Dun Loireag: big fluffy clouds around the fort, each a heap of round soft puffs, white on top and blue underneath
-    private const int Heaps = 34, HeapPuffs = 5, PuffSides = 8;
-    public const int PuffCorners = 4400, SeaCorners = SeaAcross * SeaRings * 6;
+    // Big fluffy clouds around Fort Ouph, each a heap of round soft puffs, white on top and blue underneath: a slow ring of them while it snows in Dun Loireag, and in the wind
+    // smaller ones that fly past on both sides. The islands around the fort reach 21,250 out, and a flat puff that touches one is cut in two by its wall. So all of them fly behind the islands
+    private const int Heaps = 24, HeapPuffs = 6, PuffSides = 9;
+    public const int PuffCorners = 12 * HeapPuffs * PuffSides * 15, SeaCorners = SeaAcross * SeaRings * 6;
+    public const float HeapsFrom = 24300;
     private void Puffs(Town town, Camera camera, double time, float much, Vector3 lit, Vector3 shade, bool race = false)
     {
-        var room = PuffCorners;
-        var (right, up) = (Vector3.Normalize(new Vector3(camera.Right.X, camera.Right.Y, 0)), Vector3.UnitZ);
         static float U(int heap, int k) => Weather.Unit(Weather.Mix(heap, 300 + k));
         var heaps = Enumerable.Range(0, Heaps).Select(h =>
         {
-            var (sin, cos) = MathF.SinCos((h + 0.7f * U(h, 0)) * MathF.Tau / Heaps + (float)(time * 0.00035 % MathF.Tau));
-            var far = 15800 + 5200 * U(h, 1);
-            if (!race) return (Index: h, At: new Vector3(cos * far, sin * far, town.CloudSea + 100), Size: far * (0.062f + 0.060f * U(h, 2)), Soft: much);
-            // in the wind smaller ones chase each other past the fort on both sides, never through it
-            var x = (float)((U(h, 3) * 40000 + time * (1000 + 500 * U(h, 4))) % 40000) - 20000;
-            var lane = (h % 2 == 0 ? 1 : -1) * (13400 + 5200 * U(h, 5));
-            return (Index: h, At: Blows * x + Across0 * lane + new Vector3(0, 0, town.CloudSea + 60), Size: 620 + 620 * U(h, 6), Soft: much * Math.Clamp((22500 - MathF.Sqrt(x * x + lane * lane)) / 2500, 0, 1));
-        }).Where(h => camera.Facing(Vector3.Normalize(h.At - camera.Eye), 0.35f)).OrderByDescending(h => (h.At - camera.Eye).LengthSquared());
+            var far = HeapsFrom + 500 * U(h, 1);
+            if (!race)
+            {
+                var (sin, cos) = MathF.SinCos((h + 0.6f * U(h, 0)) * MathF.Tau / Heaps + (float)(time * 0.00035 % MathF.Tau));
+                return (Index: h, At: new Vector3(cos * far, sin * far, town.CloudSea + 150), Size: 1500 + 900 * U(h, 2), Soft: much);
+            }
+            // all equally fast, so that none overtakes another; they come up where the wind comes from, and go where it blows to
+            var gone = (float)(((h / 2 + 0.7f * U(h, 3)) / (Heaps / 2) + time / 95) % 1);
+            var (s, c) = MathF.SinCos((1 - gone) * MathF.PI);
+            return (Index: h, At: (Blows * c + Across0 * (h % 2 == 0 ? s : -s)) * far + new Vector3(0, 0, town.CloudSea + 100), Size: 1150 + 850 * U(h, 6), Soft: much * Ease(Math.Clamp(MathF.Min(gone, 1 - gone) / 0.10f, 0, 1)));
+        }).Where(h => h.Soft > 0.01f && camera.Sees(h.At, h.Size * 2.2f)).OrderByDescending(h => (h.At - camera.Eye).LengthSquared());
+        var room = PuffCorners;
         foreach (var (h, at, size, soft) in heaps)
-            for (var p = 0; p < HeapPuffs && (room -= PuffSides * 9) >= 0; p++)
+        {
+            if ((room -= HeapPuffs * PuffSides * 15) < 0) return;
+            var way = Vector3.Normalize(at - camera.Eye);
+            var right = Vector3.Normalize(Vector3.Cross(way, Vector3.UnitZ));
+            for (var p = 0; p < HeapPuffs; p++)
             {
                 // the tall one in the middle at the back, the low ones before it on both sides
-                var side = p == 0 ? 0 : (p % 2 == 0 ? 1 : -1) * (0.55f + 0.32f * (p / 2) + 0.25f * U(h, 10 + p));
-                var big = size * (p == 0 ? 1.15f : 0.92f - 0.10f * p + 0.25f * U(h, 20 + p));
-                var middle = at + right * (side * size) + up * (size * (p == 0 ? 0.75f : 0.42f - 0.09f * p + 0.25f * U(h, 30 + p))) - Vector3.Normalize(at - camera.Eye) * (size * 0.06f * p);
-                Corner P(float ring, int k)
+                var side = p == 0 ? 0 : (p % 2 == 0 ? 1 : -1) * (0.42f + 0.30f * (p / 2) + 0.22f * U(h, 10 + p));
+                var big = size * (p == 0 ? 1.12f : 0.98f - 0.09f * p + 0.22f * U(h, 20 + p));
+                var middle = at + right * (side * size) + Vector3.UnitZ * (size * (p == 0 ? 0.72f : 0.50f - 0.09f * p + 0.25f * U(h, 30 + p))) - way * (size * 0.04f * p);
+                Corner P(int ring, int k)
                 {
-                    var (sin, cos) = MathF.SinCos(k % PuffSides * MathF.Tau / PuffSides);
-                    var high = ring * sin * 0.85f;
-                    return At(middle + right * (cos * big * ring) + up * (high * big), Vector3.Lerp(shade, lit, Math.Clamp(0.50f + 0.66f * high + 0.12f * (middle.Z - at.Z) / size, 0, 1)), soft * (ring > 0.9f ? 0 : 0.97f));
+                    k %= PuffSides;
+                    var (sin, cos) = MathF.SinCos(k * MathF.Tau / PuffSides + p);
+                    var r = ring switch { 0 => 0, 1 => 0.50f, 2 => 0.76f, _ => 1.08f } * (1 + 0.09f * MathF.Sin(k * 2.7f + h + 2 * p));
+                    var high = r * sin * 0.85f;
+                    return At(middle + right * (cos * big * r) + Vector3.UnitZ * (high * big), Vector3.Lerp(shade, lit, Math.Clamp(0.50f + 0.62f * high + 0.14f * (middle.Z - at.Z) / size, 0, 1)), soft * ring switch { 0 => 0.96f, 1 => 0.86f, 2 => 0.46f, _ => 0 });
                 }
                 for (var k = 0; k < PuffSides; k++)
                 {
-                    Corners.AddRange([P(0, 0), P(0.80f, k), P(0.80f, k + 1)]);
-                    Four(P(0.80f, k), P(1, k), P(1, k + 1), P(0.80f, k + 1));
+                    Corners.AddRange([P(0, 0), P(1, k), P(1, k + 1)]);
+                    Four(P(1, k), P(2, k), P(2, k + 1), P(1, k + 1));
+                    Four(P(2, k), P(3, k), P(3, k + 1), P(2, k + 1));
                 }
             }
+        }
     }
+    private static float Ease(float u) => u * u * (3 - 2 * u);
 
     // While Dun Loireag lies in fog: a smooth white sea of it below the fort, out to the horizon
     private const int SeaAcross = 48, SeaRings = 8;

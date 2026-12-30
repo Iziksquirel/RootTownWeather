@@ -57,5 +57,37 @@ foreach (var town in towns)
     Check($"{town.Name}: {nonsense} corners that make no sense", nonsense == 0);
 }
 
+// turning the camera a little takes no cloud out of the picture, and the big clouds stay behind the islands of Fort Ouph
+foreach (var (town, look) in new[] { (Towns.FortOuph, Look.Wind), (Towns.FortOuph, Look.Snow), (Towns.DunLoireag, Look.Sunbeams) })
+{
+    var (sky, gone, near) = (new Sky(), 0, 0);
+    for (var i = 0; i < 400; i++)
+    {
+        Vector3 eye = new(6000 * MathF.Sin(i * 1.7f), 6000 * MathF.Cos(i * 2.3f), 330);
+        var time = start + 977.7 * i;
+        Camera Turned(float turn)
+        {
+            Vector3 ahead = Vector3.Normalize(new(MathF.Sin(turn), MathF.Cos(turn), 0.1f - i % 4 * 0.1f)), right = Vector3.Normalize(Vector3.Cross(ahead, Vector3.UnitZ));
+            return new() { Eye = eye, Ahead = ahead, Right = right, Up = Vector3.Cross(right, ahead), Wide = 0.9f, High = 0.5f };
+        }
+        HashSet<Corner> Drawn(Camera camera, Camera seen)
+        {
+            sky.Draw(town, camera, time, Air.At(town, time, look, 1), true);
+            return sky.Corners.Where(c =>
+            {
+                var way = new Vector3(c.X, c.Y, c.Z) - eye;
+                var far = Vector3.Dot(way, seen.Ahead);
+                return c.Colour >> 24 > 0 && far > 0 && MathF.Abs(Vector3.Dot(way, seen.Right)) < far * seen.Wide && MathF.Abs(Vector3.Dot(way, seen.Up)) < far * seen.High;
+            }).ToHashSet();
+        }
+        var camera = Turned(i * 0.37f);
+        var all = Drawn(camera, camera);
+        if (!all.SetEquals(Drawn(Turned(i * 0.37f + 0.10f), camera)) || !all.SetEquals(Drawn(Turned(i * 0.37f - 0.10f), camera))) gone++;
+        if (town == Towns.FortOuph) near += all.Count(c => c.Z > town.CloudSea + 100 && new Vector2(c.X, c.Y).Length() < 21250);
+    }
+    Check($"{town.Name}, {look}: no cloud vanishes when the camera turns ({gone})", gone == 0);
+    Check($"{town.Name}, {look}: no cloud among the islands ({near})", near == 0);
+}
+
 Console.WriteLine($"{n - bad} of {n} checks passed");
 return bad;
