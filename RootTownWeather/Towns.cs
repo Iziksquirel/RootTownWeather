@@ -69,7 +69,7 @@ public static class Towns
             // the big ones over the canals and at the tower
             new Lamp(new(1800, 0, 615), 1300, new(1.35f, 1.15f, 0.55f)), new Lamp(new(-1817, -13, 622), 1300, new(1.35f, 1.15f, 0.55f)), new Lamp(new(0, -5400, 1023), 1400, new(1.35f, 1.15f, 0.55f)),
             // the Chaos Gate
-            new Lamp(new(0, 6300, 850), 1300, new(0.30f, 0.65f, 1.25f)),
+            new Lamp(new(0, 6300, 850), 1300, new(0.19f, 0.40f, 0.78f)),
         ],
         FogLights = [new(new(2400, -1960, 230), new(1, 0.82f, 0.50f), 950, new(0, 1)), new(new(-2400, -1960, 230), new(1, 0.62f, 0.86f), 950, new(0, 1)), new(new(-2400, 1960, 230), new(0.64f, 0.66f, 1), 950, new(0, -1)), new(new(2400, 1960, 230), new(0.68f, 1, 0.64f), 950, new(0, -1)), new(new(-760, 3560, 440), new(1, 0.88f, 0.58f), 800, default)],
     };

@@ -117,14 +117,14 @@ public sealed partial class Sky
         var at = town.Gate + new Vector3(0, 0, 270);
         var way = at - camera.Eye;
         var far = way.Length();
-        var size = 760 + 340 * fog;
+        var size = 620 + 260 * fog;
         if (far < 40 || far > 16000 || Free - 36 < GateCorners || !camera.Facing(way / far, 0.08f + size / far)) return;
         var much = night * (0.92f + 0.08f * MathF.Sin((float)(time * 1.1 % Math.Tau))) * (1 - fog + fog * MathF.Max(0.35f, MathF.Exp(-MathF.Max(0, far - 500) / 5000)));
         var beat = 1 + 0.04f * MathF.Sin((float)(time * 1.1 % Math.Tau) - 0.8f);
         Corner P(int k, int ring)
         {
             var (sin, cos) = MathF.SinCos(k * MathF.Tau / PoolSides);
-            var (r, a) = ring switch { 0 => (0f, 0.46f), 1 => (130f, 0.38f), 2 => (300f, 0.16f), _ => (520f, 0f) };
+            var (r, a) = ring switch { 0 => (0f, 0.27f), 1 => (130f, 0.22f), 2 => (300f, 0.09f), _ => (520f, 0f) };
             return At(town.Gate + new Vector3(cos * r * beat, sin * r * beat, 11 + far * 0.002f), Vector3.Lerp(GateBlue, Vector3.One, 0.25f * a), a * much);
         }
         for (var k = 0; k < PoolSides; k++)
@@ -133,7 +133,7 @@ public sealed partial class Sky
             Four(P(k, 1), P(k, 2), P(k + 1, 2), P(k + 1, 1));
             Four(P(k, 2), P(k, 3), P(k + 1, 3), P(k + 1, 2));
         }
-        Glow(camera, new(at, GateBlue, size, default), much * (0.90f + 0.25f * fog), way, far, Discs(far, true));
+        Glow(camera, new(at, GateBlue, size, default), much * (0.50f + 0.18f * fog), way, far, Discs(far, true));
     }
 
     private static int Discs(float far, bool fine) => fine && far < 3500 ? GlowSheets : 1;
