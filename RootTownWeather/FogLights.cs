@@ -2,11 +2,11 @@ using System.Numerics;
 
 namespace RootTownWeather;
 
-// Fog at night is dark, and only shows where a light stands in it: a warm glow that fades outwards, and beams that fall out of the shops' doors. An addon with a night of its own draws the light there itself.
+// Fog at night is dark, and only shows where a light stands in it: a warm glow that fades outwards, and what falls out of the shops' doors. An addon with a night of its own draws the light there itself.
 public sealed partial class Sky
 {
     private static readonly Vector3 NightFog = new(0.030f, 0.036f, 0.058f), NightBank = new(0.072f, 0.088f, 0.148f);
-    private const int GlowSides = 12, GlowSheets = 2, FrontCorners = 36, Beams = 3, BeamSteps = 4, FogLightCorners = 1850;
+    private const int GlowSides = 12, GlowSheets = 2, FrontCorners = 36, FogLightCorners = 1850;
     private static readonly (float Out, float Light)[] GlowRings = [(0, 1), (0.10f, 0.66f), (0.27f, 0.32f), (0.58f, 0.10f), (1, 0)];
     private void FogLights(Town town, Camera camera, double time, Air air, float fog, int room)
     {
@@ -41,18 +41,14 @@ public sealed partial class Sky
             var (light, much, way, far) = seen[i];
             // from afar the fog in between swallows most of it
             much *= 1 - fog + fog * MathF.Max(0.4f, MathF.Exp(-1.5f * MathF.Max(0, far - 500) / town.FogTo));
-            if (town.Canals && light.Out != default)
-            {
-                // In narrow streets one stands right beside the doors: there a beam in the air looked like a spotlight
-                much *= Between(far, 1);
-                Glow(camera, light with { Size = light.Size * 0.62f }, much * 0.5f, way, far, Discs(far, fine));
-                if (far < 3200) Spill(camera, light, much * Math.Clamp((3200 - far) / 1400, 0, 1));
-                continue;
-            }
-            Glow(camera, light, much, way, far, Discs(far, fine));
-            // only near its shop: further off, a hill can hide the shop and leave the beam hanging in the air
-            var near = Math.Clamp((3200 - far) / 1400, 0, 1);
-            if (light.Out != default && near > 0) Beam(camera, time, light, much * near, i);
+            if (light.Out == default) { Glow(camera, light, much, way, far, Discs(far, fine)); continue; }
+            // A shop. Up to 0.9.3 the big glow stood before the door like a sheet, and beams in the air looked like spotlights: worst from the side, where one looks past the door and not into it
+            var into = Math.Clamp(-Vector2.Dot(light.Out, Vector2.Normalize(new(way.X, way.Y))), 0, 1);
+            much *= Between(far, 1) * (0.45f + 0.55f * into);
+            var (size, strong) = town.Canals ? (0.62f, 0.50f) : town.Cycle ? (0.78f, 0.72f) : (0.62f, 0.72f);
+            Glow(camera, light with { Size = light.Size * size }, much * strong, way, far, Discs(far, fine));
+            // only near its shop: further off, a hill can hide the shop and leave the light hanging in the air
+            if (far < 3200) Spill(camera, light, much * Math.Clamp((3200 - far) / 1400, 0, 1));
         }
     }
 
@@ -142,7 +138,7 @@ public sealed partial class Sky
 
     private static int Discs(float far, bool fine) => fine && far < 3500 ? GlowSheets : 1;
 
-    private static int Needs(FogLight light, int sheets) => sheets * GlowSides * (3 + 6 * (GlowRings.Length - 2)) + (light.Out == default ? 0 : Math.Max(Beams * BeamSteps * 12, 6 * 6 * 6));
+    private static int Needs(FogLight light, int sheets) => sheets * GlowSides * (3 + 6 * (GlowRings.Length - 2)) + (light.Out == default ? 0 : 6 * 6 * 6);
 
     // A shop that is only scenery: its doorway is a picture on a flat wall. The light lies right on that wall, a hair towards the eye along the line of sight, and lets the picture show;
     // a sheet standing before it seemed to float. Brightest low in the middle, darker towards the frame
@@ -200,27 +196,5 @@ public sealed partial class Sky
             return At(from + ahead * (light.Size * 0.95f * k) + side * (e * (190 + 230 * k)), light.Colour, 0.17f * much * seen * soft * MathF.Min(1, k * 4) * (1 - k) * (1 - k));
         }
         for (var s = 0; s < steps; s++) for (var e = 0; e < across; e++) Four(C(s, e), C(s, e + 1), C(s + 1, e + 1), C(s + 1, e));
-    }
-
-    // Each a strip turned to the camera: bright and narrow at the door, wide and gone at its end
-    private void Beam(Camera camera, double time, FogLight light, float much, int which)
-    {
-        for (var b = 0; b < Beams; b++)
-        {
-            var turn = 0.42f * (b - 1) + 0.05f * MathF.Sin((float)(time * 0.13 % Math.Tau) + 2 * b + which);
-            var (sin, cos) = MathF.SinCos(turn);
-            var ahead = Vector3.Normalize(new(light.Out.X * cos - light.Out.Y * sin, light.Out.X * sin + light.Out.Y * cos, -0.22f));
-            var from = light.At + ahead * 30;
-            var side = Vector3.Cross(ahead, from + ahead * 400 - camera.Eye);
-            if (side.LengthSquared() < 1) continue;
-            side = Vector3.Normalize(side);
-            var shine = 0.36f * much * (0.85f + 0.15f * MathF.Sin((float)(time * 0.21 % Math.Tau) + 1.7f * b));
-            Corner C(int step, int edge)
-            {
-                var k = step / (float)BeamSteps;
-                return At(from + ahead * (light.Size * 1.25f * k) + side * (edge * (55 + 190 * k)), light.Colour, edge == 0 ? shine * (1 - k) * (1 - 0.35f * k) : 0);
-            }
-            for (var s = 0; s < BeamSteps; s++) { Four(C(s, -1), C(s, 0), C(s + 1, 0), C(s + 1, -1)); Four(C(s, 0), C(s, 1), C(s + 1, 1), C(s + 1, 0)); }
-        }
     }
 }
