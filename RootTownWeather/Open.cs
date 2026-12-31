@@ -15,7 +15,7 @@ public sealed partial class Sky
         if (storm <= 0) return 0;
         var most = 0f;
         for (var i = 0; i < Bolts; i++) most = MathF.Max(most, Bolt(time, i).Light);
-        return most * storm;
+        return most * storm * FlashMuch;
     }
 
     // Lightning in the clouds below: some places take turns, each with two or three soft flashes in a row, then nothing for some seconds
@@ -32,6 +32,9 @@ public sealed partial class Sky
         var light = MathF.Max(Pulse(t), MathF.Max(0.8f * Pulse(t - 0.22f - 0.1f * U(2)), U(3) > 0.5f ? 0.6f * Pulse(t - 0.62f) : 0));
         return (light, U(4) * MathF.Tau, 12500 + 8500 * U(5), Weather.Mix(count, 90 + i));
     }
+
+    // The same, as bright as the player wants it
+    private (float Light, float Side, float Far, ulong Seed) Lit(double time, int i) => Bolt(time, i) is var b ? b with { Light = b.Light * FlashMuch } : default;
 
     private const float Heard = 0.55f;
     private static bool Seen(ulong seed) => Weather.Unit(Weather.Mix((long)seed, 1)) <= 0.6f;
@@ -75,7 +78,7 @@ public sealed partial class Sky
             var c = colour * (0.45f + 0.80f * u * u * puff + (y >= up - 2 ? 0.45f * (y >= up - 1 ? 1 : 0.4f) : 0));
             for (var i = 0; i < Bolts; i++)                               // lit from inside
             {
-                var (light, side, _, _) = Bolt(time, i);
+                var (light, side, _, _) = Lit(time, i);
                 if (light <= 0) continue;
                 var off = MathF.Abs(MathF.IEEERemainder(a - side, MathF.Tau));
                 c += new Vector3(0.62f, 0.66f, 0.95f) * (flashes * light * 0.85f * MathF.Max(0, 1 - off / 0.55f) * (0.45f + 0.55f * puff));
@@ -89,7 +92,7 @@ public sealed partial class Sky
         }
         for (var i = 0; i < Bolts; i++)
         {
-            var (light, side, far, seed) = Bolt(time, i);
+            var (light, side, far, seed) = Lit(time, i);
             if (light * flashes < 0.01f) continue;
             light *= flashes;
             var (sin, cos) = MathF.SinCos(side);
@@ -241,7 +244,7 @@ public sealed partial class Sky
             var c = colour * (1 + (0.16f + 0.22f * storm) * heavy) * (1.10f - 0.20f * MathF.Max(0, way.Z));
             for (var i = 0; storm > 0 && i < Bolts; i++)                  // lit from inside
             {
-                var (light, side, far, _) = Bolt(time, i);
+                var (light, side, far, _) = Lit(time, i);
                 if (light <= 0) continue;
                 var near = MathF.Max(0, (Vector3.Dot(way, Direction(side, Above(far))) - 0.55f) / 0.45f);
                 c += new Vector3(0.50f, 0.54f, 0.82f) * (light * storm * (0.06f + 0.60f * near * near) * (1 + 0.5f * heavy));
@@ -258,7 +261,7 @@ public sealed partial class Sky
     {
         for (var i = 0; i < Bolts; i++)
         {
-            var (light, side, far, seed) = Bolt(time, i);
+            var (light, side, far, seed) = Lit(time, i);
             if (light < 0.01f || !Seen(seed)) continue;
             void Run(float a, float up, float down, int steps, int dice, float wide)
             {
@@ -473,7 +476,7 @@ public sealed partial class Sky
         var (wide, high, light) = Rounds[round];
         var (b, h) = (box * wide, tall * high);
         var before = round > 0 ? box * Rounds[round - 1].Wide : 0;
-        Falling(camera, (int)many, kind + 1000 * round, b, h, time, (t, i) => moved(t, i, b, h), (i, at, far) =>
+        Falling(camera, (int)(many * FallMuch), kind + 1000 * round, b, h, time, (t, i) => moved(t, i, b, h), (i, at, far) =>
         {
             var seen = light * Math.Clamp((b * 0.55f - far) / (b * 0.18f), 0, 1) * (round > 0 ? Math.Clamp((far - before * 0.37f) / (before * 0.18f), 0, 1) : 1);
             if (seen > 0.02f) draw(i, at, far, seen);

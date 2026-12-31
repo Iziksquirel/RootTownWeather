@@ -1,6 +1,6 @@
 namespace RootTownWeather;
 
-/// <summary>What the sky can do. Aurora, Rainbow, DiamondDust and Finale (of the fireworks) are not weather of their own: they are worked out on top of it.</summary>
+/// <summary>What the sky can do. Fog and CloudBank don't come any more (Of). Aurora, Rainbow, DiamondDust and Finale (of the fireworks) are not weather of their own: they are worked out on top of it.</summary>
 public enum Look { Clear, Meteors, Fog, HugeMoon, RedMoon, Rain, Snow, CloudBank, Storm, Aurora, Rainbow, BigShower, Blizzard, DiamondDust, Wind, Sunbeams, Fireflies, BlueFireflies, BlueMoon, DoubleRainbow, NightClouds, Fireworks, Finale
     , EmberWind, StarRain, GoddessLight, CannonEcho, CodeRain, DeletedData, SquareFireworks, BorrowedSky, Unfinished, MadGrass
 }
@@ -17,11 +17,12 @@ public static class Weather
     public const double Stretch = 5 * 60, Shown = 80;
     public const int Signs = 6;
 
-    /// <summary>The weather of a turn in a town. At New Year there is nothing that would hide the fireworks, in no town and at no time: clear instead of fog and clouds around the town, snow instead of a blizzard. From half an hour before, as one weather fades into the next.</summary>
+    /// <summary>The weather of a turn in a town. There is no fog in any town any more: its turns are clear, so everything else keeps its time. At New Year a blizzard is only snow, so that nothing hides the fireworks; from half an hour before, as one weather fades into the next.</summary>
     public static Look Of(Town town, long turn)
     {
         var look = Usual(town, turn);
-        return turn < NewYear - 1 || turn >= NewYearOver ? look : look switch { Look.Fog or Look.CloudBank => Look.Clear, Look.Blizzard => Look.Snow, _ => look };
+        if (look is Look.Fog or Look.CloudBank) return Look.Clear;
+        return look == Look.Blizzard && turn >= NewYear - 1 && turn < NewYearOver ? Look.Snow : look;
     }
 
     /// <summary>The weather of a turn in a town: how many of 20 turns each one has.</summary>
@@ -39,7 +40,7 @@ public static class Weather
         }
         if (!town.Festive && Big(turn) && (town.Turns == null || Hour.At((turn + 0.5) * Turn).Night > 0.99f)) return Look.BigShower;
         if (town.Turns == null) return Of(turn);
-        if (Over(town)) return Of(Towns.DunLoireag, turn) switch { Look.Fog when Mix(turn, 105) % 2 == 0 => Look.CloudBank, Look.Fireflies or Look.BlueFireflies => Look.Clear, var look => look };
+        if (Over(town)) return Of(Towns.DunLoireag, turn) switch { Look.Fireflies or Look.BlueFireflies => Look.Clear, var look => look };
         var night = Hour.At((turn + 0.5) * Turn).Night;
         // Of the turns at night one in ten has fireflies and one in ten blue ones; big meteor showers have had one in ten already
         if (Under(town) && night > 0.99f && Mix(turn, 109) % 9 is < 2 and var kind) return kind == 0 ? Look.Fireflies : Look.BlueFireflies;
@@ -48,7 +49,7 @@ public static class Weather
         return Look.Clear;
     }
 
-    /// <summary>Fort Ouph floats above Dun Loireag. So it always has the same weather at the same time, only seen from above: rain, snow and fog lie below it. In half of the fogs the cloud reaches up to the fort (CloudBank).</summary>
+    /// <summary>Fort Ouph floats above Dun Loireag. So it always has the same weather at the same time, only seen from above: rain and snow lie below it.</summary>
     public static bool Over(Town town) => town.Number == Towns.FortOuph.Number;
     public static bool Under(Town town) => town.Number == Towns.DunLoireag.Number;
 
@@ -90,7 +91,7 @@ public static class Weather
         return [.. all];
     }
 
-    /// <summary>Carmina's, in the other turns: of 18 there are 5 clear, 4 meteors, 3 fog, 3 clouds, 1 a huge moon, 1 a red one and 1 a blue one.</summary>
+    /// <summary>Carmina's, in the other turns: of 18 there are 5 clear, 4 meteors, 3 fog (clear by now), 3 clouds, 1 a huge moon, 1 a red one and 1 a blue one.</summary>
     public static Look Of(long turn) => (int)(Mix(turn, 1) % 18) switch { 0 => Look.BlueMoon, 6 or 11 or 15 => Look.NightClouds, < 7 => Look.Clear, < 12 => Look.Meteors, < 16 => Look.Fog, 16 => Look.HugeMoon, _ => Look.RedMoon };
 
     /// <summary>The weather now, the one it is changing from, and how far that is: 1 = all of the new one.</summary>

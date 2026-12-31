@@ -14,10 +14,17 @@ public sealed class Config
     public bool NoFlash { get; set; } = true;
     /// <summary>The digital clock under the map.</summary>
     public bool Clock { get; set; } = true;
+    /// <summary>The clock only shows with the game's main menu.</summary>
+    public bool ClockInMenu { get; set; }
     /// <summary>What the clock shows: 0 The World Time, 1 the time of the player's PC, 2 the server's (US Eastern).</summary>
     public int ClockTime { get; set; }
     /// <summary>How loud the fireworks are: 0 normal, 1 loud, 2 off, 3 quiet.</summary>
     public int Fireworks { get; set; }
+    /// <summary>How it looks on this screen, never which weather there is. The first three: 0 all of it, 1 less, 2 none; the nights: 0 dark, 1 brighter.</summary>
+    public int Falling { get; set; }
+    public int NightLights { get; set; }
+    public int Lightning { get; set; }
+    public int Nights { get; set; }
     /// <summary>Where the middle of the clock was dragged to, in percent of the screen; null = under the map.</summary>
     public float? ClockX { get; set; }
     public float? ClockY { get; set; }
@@ -71,10 +78,14 @@ public sealed class Plugin : IChaosPlugin
         [
             $"Weather\t{AddOnsEntry.OnOff(_config.On)}\tIn the root towns",
             $"Constellations\t{AddOnsEntry.OnOff(_config.Signs)}\tElement symbols, in Carmina",
-            $"Clock\t{AddOnsEntry.OnOff(_config.Clock)}\tA digital clock under the map",
+            $"Clock\t{ClockText}\t{ClockHelp}",
             $"Clock time\t{ClockTimeText}\t{(_config.ClockTime == 1 ? "Your PC's own time" : _config.ClockTime == 2 ? "US Eastern" : "The World Time, the towns' own")}",
             $"Thunder flash\t{AddOnsEntry.OnOff(!_config.NoFlash)}\tWhite screen at lightning in thunder areas",
             $"Fireworks volume\t{FireworksVolumes[FireworksVolume].Name}\tFollows the game's effects volume too",
+            $"Rain and snow\t{Much[Of(_config.Falling, 3)]}\tHow much of it comes down on your screen",
+            $"Lightning\t{Soft[Of(_config.Lightning, 3)]}\tHow bright it lights up a root town",
+            $"Night lights\t{Soft[Of(_config.NightLights, 3)]}\tGlow of lamps, windows, shops and the gate",
+            $"Nights\t{Darkness[Of(_config.Nights, 2)]}\tHow dark the towns get at night",
             $"Back to default\t{(IsDefault ? "All at default" : "Press to reset")}\tAll of this page",
         ], (option, _) => Change(option));
         _ctx.Update += OnUpdate;
@@ -99,10 +110,24 @@ public sealed class Plugin : IChaosPlugin
     }
 
     private System.Numerics.Vector2? ClockAt => _config.ClockX is { } x && _config.ClockY is { } y && float.IsFinite(x) && float.IsFinite(y) ? new(x, y) : null;
+    private string ClockText => !_config.Clock ? "Off" : _config.ClockInMenu ? "Only in the menu" : "On";
+    private string ClockHelp => _config is { Clock: true, ClockInMenu: true } ? "Under the map, with the main menu" : "A digital clock under the map";
+    // On, only in the menu, off
+    private void NextClock(int step)
+    {
+        var next = ((!_config.Clock ? 2 : _config.ClockInMenu ? 1 : 0) + step + 3) % 3;
+        (_config.Clock, _config.ClockInMenu) = (next != 2, next == 1);
+    }
     private string ClockTimeText => _config.ClockTime switch { 1 => "Local Time", 2 => "Server Time", _ => "TWT" };
     private static readonly (string Name, float Much)[] FireworksVolumes = [("Normal", 1), ("Loud", 1.8f), ("Off", 0), ("Quiet", 0.4f)];
     private int FireworksVolume => Math.Clamp(_config.Fireworks, 0, 3);
-    private bool IsDefault => _config.On && _config.Signs && _config.NoFlash && _config.Clock && _config.ClockTime == 0 && _config.Fireworks == 0 && ClockAt == null;
+    private static readonly string[] Much = ["Full", "Light", "Off"], Soft = ["Full", "Soft", "Off"], Darkness = ["Dark", "Brighter"];
+    private static int Of(int value, int many) => Math.Clamp(value, 0, many - 1);
+    private static int Next(int value, int many, int step) => (Of(value, many) + step + many) % many;
+    // What was chosen for how it looks, given to the sky before it is drawn
+    private void Graphics() => (_sky.FallMuch, _sky.FlashMuch, _sky.GlowMuch) = (Of(_config.Falling, 3) switch { 0 => 1, 1 => 0.35f, _ => 0 }, Of(_config.Lightning, 3) switch { 0 => 1, 1 => 0.35f, _ => 0 }, Of(_config.NightLights, 3) switch { 0 => 1, 1 => 0.5f, _ => 0 });
+    private Shade ShadeOf(Town town, Air air, float flash = 0) => air.Shade(town, flash).For(_sky.GlowMuch, _config.Nights == 1, air.Hour.Night);
+    private bool IsDefault => _config.On && _config.Signs && _config.NoFlash && _config.Clock && !_config.ClockInMenu && _config.ClockTime == 0 && _config.Fireworks == 0 && (_config.Falling, _config.Lightning, _config.NightLights, _config.Nights) == (0, 0, 0, 0) && ClockAt == null;
 
     private void Change(int option)
     {
@@ -110,11 +135,15 @@ public sealed class Plugin : IChaosPlugin
         {
             if (option == 0) _config.On = !_config.On;
             else if (option == 1) _config.Signs = !_config.Signs;
-            else if (option == 2) _config.Clock = !_config.Clock;
+            else if (option == 2) NextClock(1);
             else if (option == 3) _config.ClockTime = (Math.Clamp(_config.ClockTime, 0, 2) + 1) % 3;
             else if (option == 4) _config.NoFlash = !_config.NoFlash;
             else if (option == 5) _config.Fireworks = (FireworksVolume + 1) % 4;
-            else if (option == 6) _config = new() { Winter = _config.Winter };   // that one is what was seen, no setting
+            else if (option == 6) _config.Falling = Next(_config.Falling, 3, 1);
+            else if (option == 7) _config.Lightning = Next(_config.Lightning, 3, 1);
+            else if (option == 8) _config.NightLights = Next(_config.NightLights, 3, 1);
+            else if (option == 9) _config.Nights = Next(_config.Nights, 2, 1);
+            else if (option == 10) _config = new() { Winter = _config.Winter };   // that one is what was seen, no setting
             Save();
         }
     }
@@ -152,7 +181,7 @@ public sealed class Plugin : IChaosPlugin
             if (_config.Clock) _clock.Other?.Look(_ctx.Game.Time);
             // written down once it is let go, not at every step of the way
             if (_clockMoved is { } since && !(_ctx.Game.Time - since is >= 0 and < 0.5)) { _clockMoved = null; Save(); }
-            _clock.Update(_ctx.Memory, _game.Here(_ctx.Game.Time), _ctx.Game.Time, _config.Clock);
+            _clock.Update(_ctx.Memory, _game.Here(_ctx.Game.Time), _ctx.Game.Time, _config.Clock, _config.ClockInMenu, _ctx.Game.OverlayMenuOpen);
         }
         catch (Exception e) { StopClock(e); }
     }
@@ -176,7 +205,8 @@ public sealed class Plugin : IChaosPlugin
             var time = Now;
             if (Weather.LeftToTheGame(town, time)) return;
             // The game first goes through the whole town and works out the colours of its parts after that, so this still counts for the same picture
-            if (town.Cycle) _tone.Set(town, AirOf(town, time).Shade(town));
+            Graphics();
+            if (town.Cycle) _tone.Set(town, AirOf(town, time) is var now ? ShadeOf(town, now, _sky.Flash(town, time, now)) : default);
             else if (town.ShipLight != null) _tone.Watch(town);
             if (_strange.Contains(town.Key)) return;
             _sky.Ships.Clear();
@@ -277,6 +307,7 @@ public sealed class Plugin : IChaosPlugin
                 return;
             }
             var air = AirOf(town, time);
+            Graphics();
             _sky.Ships.Clear();
             if (!town.Cycle)
             {
@@ -285,7 +316,7 @@ public sealed class Plugin : IChaosPlugin
             }
             else
             {
-                _tone.Set(town, air.Shade(town, _sky.Flash(town, time, air)));
+                _tone.Set(town, ShadeOf(town, air, _sky.Flash(town, time, air)));
                 // Only when the game draws the town as this addon knows it, and not a version of it for some event
                 var seen = _tone.Seen;
                 if (seen != _seen) (_seen, _seenAt) = (seen, _ctx.Game.Time);
@@ -350,12 +381,15 @@ public sealed class Plugin : IChaosPlugin
         if (Ui.Checkbox("Weather in the root towns", ref on)) Change(0);
         var signs = _config.Signs;
         if (Ui.Checkbox("Constellations now and then (Carmina)", ref signs)) Change(1);
-        var clock = _config.Clock;
-        if (Ui.Checkbox("Digital clock under the map", ref clock)) Change(2);
+        if (Ui.Button("Digital clock under the map: " + ClockText)) Change(2);
         if (Ui.Button("Clock time: " + ClockTimeText)) Change(3);
         if (ClockAt == null) Ui.TextWrapped("While this menu is open, the clock can be dragged anywhere.");
         else if (Ui.Button("Clock back under the map")) { (_config.ClockX, _config.ClockY) = (null, null); Save(); }
         if (Ui.Button("Fireworks volume: " + FireworksVolumes[FireworksVolume].Name)) Change(5);
+        if (Ui.Button("Rain and snow: " + Much[Of(_config.Falling, 3)])) Change(6);
+        if (Ui.Button("Lightning: " + Soft[Of(_config.Lightning, 3)])) Change(7);
+        if (Ui.Button("Night lights: " + Soft[Of(_config.NightLights, 3)])) Change(8);
+        if (Ui.Button("Nights: " + Darkness[Of(_config.Nights, 2)])) Change(9);
         var flash = !_config.NoFlash;
         if (Ui.Checkbox("Screen flash in areas with thunder", ref flash)) Change(4);
         if (_thunder.Wrong != null) Ui.TextWrapped($"The flash could not be turned off: {_thunder.Wrong}.");

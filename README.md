@@ -7,7 +7,7 @@ A [ChaosGate](https://github.com/dotChaosGate/ChaosGate) plugin for .hack//Epita
 - **The same for everyone:** all players with the plugin see the same sky at the same time.
 - **Δ Mac Anu's clock tower** shows the town's own time and strikes every six hours of it: twelve at noon and midnight, six at six.
 - While Δ Mac Anu has its Christmas town, it gets winter weather.
-- At New Year, from midnight ET as January 1, 2027 begins to midnight at the end of January 3, there are fireworks over Λ Carmina Gadelica, Θ Dun Loireag, Σ Fort Ouph and Ω Lia Fail: half an hour every 9 hours, and a last show that ends with the weekend. These towns stay at night until then, without fog, and Carmina's airship stays at its stop during each show. Δ Mac Anu is left as the game shows it on these days.
+- At New Year, from midnight ET as January 1, 2027 begins to midnight at the end of January 3, there are fireworks over Λ Carmina Gadelica, Θ Dun Loireag, Σ Fort Ouph and Ω Lia Fail: half an hour every 9 hours, and a last show that ends with the weekend. These towns stay at night until then, and Carmina's airship stays at its stop during each show. Δ Mac Anu is left as the game shows it on these days.
 
 It also leaves out the white flash over the whole screen in areas with thunder, and the pale haze on far houses in the root towns.
 
@@ -17,9 +17,10 @@ They are in the plugin's settings, and on the AddOns page if you have the [AddOn
 
 - **Weather:** everything in the root towns on or off.
 - **Constellations:** the element symbols that sometimes show up in Λ Carmina Gadelica's sky.
-- **Clock:** a digital clock right under the map, in fields and dungeons too. **Clock time** picks what it shows: TWT (The World Time, the root towns' own, where a day takes 9 real hours), your Local Time, or the Server Time (US Eastern; the BBS shows UTC). It takes on Custom HUD's look if you use that. Drag it anywhere while the ChaosGate menu is open; until then it sits under the map, also under the one from Area Map. It hides together with the map (right stick), and stays while Area Map shows its big map.
+- **Clock:** a digital clock right under the map, in fields and dungeons too. **Clock time** picks what it shows: TWT (The World Time, the root towns' own, where a day takes 9 real hours), your Local Time, or the Server Time (US Eastern; the BBS shows UTC). It takes on Custom HUD's look if you use that. Drag it anywhere while the ChaosGate menu is open; until then it sits under the map, also under the one from Area Map. It hides together with the map (right stick), and stays while Area Map shows its big map. It can also be set to show only in the menu: then it comes up with the main menu, even when the map is hidden, and is gone otherwise.
 - **Fireworks volume:** Normal, Loud, Off or Quiet, on top of the game's effects volume.
 - **Thunder flash:** the game's white flash in areas with thunder. It is off unless you turn it on.
+- **Rain and snow, Lightning, Night lights, Nights:** how heavy it looks on your screen. Less of what comes down or none of it, softer lightning and lamps or none, and nights that are less dark. The weather itself stays the same for everyone.
 - **Back to default**
 
 ## What it changes, and what it doesn't

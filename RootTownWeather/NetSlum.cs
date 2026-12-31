@@ -114,7 +114,7 @@ public sealed partial class Sky
         var (works, borrowed, bare, grass) = (air.Much(Look.SquareFireworks), air.Much(Look.BorrowedSky), air.Much(Look.Unfinished), air.Much(Look.MadGrass));
         var show = air.Now == Look.Fireworks || air.Was == Look.Fireworks;       // the New Year's
         var bolt = storm > 0.01f ? Slum.Bolt(time) : default;
-        var flash = storm * bolt.Light;
+        var flash = storm * bolt.Light * FlashMuch;
 
         // --- the sky ---
         var tint = new Vector3(0.010f, 0.055f, 0.050f) * rain + new Vector3(0.095f, 0.030f, 0.170f) * storm + new Vector3(0.018f, 0.020f, 0.050f) * (data + works) + new Vector3(0.040f, 0.046f, 0.074f) * mist;
@@ -220,7 +220,7 @@ public sealed partial class Sky
                 var off = at - camera.Eye;
                 off.Z = 0;
                 var far = off.Length();
-                if (far < 150 || far > 8200 || far > 3200 && i % 2 == 0 || far > 5200 && i % 3 == 0 || V(i, 723) > much || Vector3.Dot(off, camera.Right) is var x && MathF.Abs(x) > (Vector3.Dot(off, camera.Ahead) + 1400 * MathF.Abs(camera.Ahead.Z)) * camera.Wide * 1.2f + 200) continue;
+                if (far < 150 || far > 8200 || far > 3200 && i % 2 == 0 || far > 5200 && i % 3 == 0 || V(i, 723) >= much * FallMuch || Vector3.Dot(off, camera.Right) is var x && MathF.Abs(x) > (Vector3.Dot(off, camera.Ahead) + 1400 * MathF.Abs(camera.Ahead.Z)) * camera.Wide * 1.2f + 200) continue;
                 _columns.Add((far, i, at));
             }
         _columns.Sort((a, b) => a.Far.CompareTo(b.Far));

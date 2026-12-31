@@ -13,7 +13,7 @@ public sealed partial class Sky
         // while the sun rises or sets there is less room, so each glow is one disc then
         var fine = room >= FogLightCorners;
         room = Math.Min(room, FogLightCorners);
-        var night = Math.Clamp((air.Dark - 0.3f) / 0.6f, 0, 1);
+        var night = Math.Clamp((air.Dark - 0.3f) / 0.6f, 0, 1) * GlowMuch;
         var dark = night * MathF.Max(fog, town.ClearGlow);
         // the doorways first: they cost little
         var fronts = new List<(FogLight, float)>();
@@ -61,6 +61,8 @@ public sealed partial class Sky
     // A small lamp and its glow. On a gondola also the lantern itself, on a pole
     private void ShipLights(Town town, Camera camera, float fog, int room)
     {
+        fog *= GlowMuch;
+        if (fog <= 0) return;
         foreach (var at in Ships.OrderByDescending(s => Vector3.DistanceSquared(s, camera.Eye)))
         {
             var way = at - camera.Eye;
@@ -83,6 +85,8 @@ public sealed partial class Sky
     // Each lit window, or a few next to each other, as a soft spot. The biggest on the screen come first, as there is room for only so many
     private void Windows(short[] windows, float fades, Camera camera, float strong, int room)
     {
+        strong *= GlowMuch;
+        if (strong <= 0) return;
         // all of them fit, so none goes out when the player turns
         static int Sides(float far) => far < 3000 ? 8 : 5;
         var seen = new List<(int I, Vector3 At, float Far, float Size, float Strong)>();
@@ -112,6 +116,7 @@ public sealed partial class Sky
     private static readonly Vector3 GateBlue = new(0.30f, 0.62f, 1);
     private void GateLight(Town town, Camera camera, double time, float night, float fog)
     {
+        night *= GlowMuch;
         if (night < 0.02f) return;
         fog = Math.Clamp(fog, 0, 1);
         var at = town.Gate + new Vector3(0, 0, 270);

@@ -105,7 +105,7 @@ public sealed partial class Sky
         var rain = air.Much(Look.Rain) + storm;
         var (ember, stars, goddess, cannon) = (air.Much(Look.EmberWind), air.Much(Look.StarRain), air.Much(Look.GoddessLight), air.Much(Look.CannonEcho));
         var bolt = storm > 0.01f ? Lia.Bolt(time) : default;
-        var flash = storm * bolt.Light;
+        var flash = storm * bolt.Light * FlashMuch;
         var shot = cannon > 0 ? Lia.Shot(time) : default;
         var (charge, beam) = (cannon * shot.Charge, cannon * shot.Beam);
         var open = Math.Clamp(air.Much(Look.Clear) + 0.6f * air.Much(Look.Fireworks) + goddess * 0.75f + cannon * 0.8f + stars * 0.7f, 0, 1);
@@ -139,7 +139,7 @@ public sealed partial class Sky
 
         if (ember > 0.01f) Flames(camera, time, ember);
         if (rain > 0.01f) { Wet(camera, rain, flash); Steam(camera, time, rain, flash); }
-        if (flash > 0.01f) Struck(camera, bolt.Seed, storm, bolt.Light, bolt.Age);
+        if (flash > 0.01f) Struck(camera, bolt.Seed, storm, bolt.Light * FlashMuch, bolt.Age);
         if (cannon > 0.01f) Cannon(town, camera, time, shot, cannon);
 
         // --- the air ---
@@ -494,6 +494,7 @@ public sealed partial class Sky
     private void Lanterns(Camera camera, double time, float much, float size, float mist, float fades)
     {
         const int sides = 10;
+        if ((much *= GlowMuch) <= 0) return;
         foreach (var at0 in Lia.Lanterns.OrderByDescending(l => Vector3.DistanceSquared(l, camera.Eye)))
         {
             var at = at0 + new Vector3(0, 0, 44);

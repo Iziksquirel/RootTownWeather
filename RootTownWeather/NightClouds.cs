@@ -82,6 +82,7 @@ public sealed partial class Sky
     private void NightClouds(Town town, Camera camera, double time, float much, Vector3 moon, float moonlight)
     {
         var (flash, from) = Flicker(town, time);
+        flash *= FlashMuch;
         static float Up(int y) => -0.02f + (MathF.PI / 2 + 0.02f) * (0.8f * y / CloudUp + 0.2f * y * y / (CloudUp * CloudUp));
         static int Step(int y) => y >= CloudQuarter ? 4 : y >= CloudHalf ? 2 : 1;                // of the columns between row y and y + 1
         Span<bool> need = stackalloc bool[CloudAcross];

@@ -12,7 +12,7 @@ internal sealed class MapClock : IDisposable
 {
     // The menus' object: in a field or dungeon at +80h, in a town the town's object itself
     private const int Field = 0x80, Kind = 0x70, Place = 0x78, Room = 0x748, RoomKind = 0x749;
-    private const int Fade = 0x502C, Size = 0x5190, Menu = 0x51BA, List = 0x51A4, Wide = 0x5379, Hidden = 0x53B0, HiddenField = 0x53B4, HiddenDungeon = 0x53B8;
+    private const int Fade = 0x502C, Size = 0x5190, Menu = 0x51BA, List = 0x51A4, Wide = 0x5379, Page = 0x5384, Hidden = 0x53B0, HiddenField = 0x53B4, HiddenDungeon = 0x53B8;
     private const int From = Fade, Length = HiddenDungeon + 4 - From;
     // The map on the menus' canvas of 512 x 448: 340 to 500 and 32.67 to 219.33, all made smaller towards the upper right corner
     private const float Middle = 420, Under = 219.33f, Gap = 8, ListAt = 227.33f, ListRow = 16;
@@ -34,8 +34,8 @@ internal sealed class MapClock : IDisposable
     /// <summary>How much of it is seen, 0 to 1.</summary>
     public float Shown => _shown * _fade;
 
-    /// <summary>Looks where the player is. town: the root town's object while the game draws one, else 0.</summary>
-    public void Update(GameMemory mem, nint town, double now, bool on)
+    /// <summary>Looks where the player is. town: the root town's object while the game draws one, else 0. inMenu: only show it with the game's main menu, and while it can be dragged (drag).</summary>
+    public void Update(GameMemory mem, nint town, double now, bool on, bool inMenu = false, bool drag = false)
     {
         var step = (float)Math.Clamp(now - _last, 0, 0.1) / 0.15f;
         _last = now;
@@ -57,8 +57,11 @@ internal sealed class MapClock : IDisposable
         // With Area Map it brings up that one's big map instead, so there is always a map for the clock to go with
         var off = town != 0 ? Of<int>(Hidden) == 1 : kind == 1 ? Of<int>(HiddenDungeon) == 1 : Of<int>(HiddenField) == 2;
         if (off && Other is { Big: true }) off = false;
-        // Menus would lie under it, so it goes while one is open. And it goes with the map when the player hides that
-        _shown = Math.Clamp(_shown + (off || Of<ushort>(Menu) is 1 or 2 ? -step : step), 0, 1);
+        // Menus would lie under it, so it goes while one is open. And it goes with the map when the player hides that.
+        // Or the other way round, if the player wants that: only with the main menu, but always then, also when the map is hidden. The menu's list is on the left. Its pages (Items, Status...) reach further to the right, so it goes there
+        var open = Of<ushort>(Menu) is 1 or 2;
+        if (inMenu) _fade = 1;
+        _shown = Math.Clamp(_shown + ((inMenu ? !drag && !(open && Of<byte>(Page) == 0xFF) : off || open) ? -step : step), 0, 1);
     }
 
     /// <summary>A boss's room, or the Lost Ground (Hidden Forbidden Holy Ground).</summary>

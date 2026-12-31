@@ -4,25 +4,16 @@ using System.Runtime.InteropServices;
 
 namespace RootTownWeather;
 
-// Mac Anu's own: a blue sky by day, lights in the windows and lanterns at night, mist on the canals at dawn, rings on the water in the rain.
+// Mac Anu's own: a blue sky by day, lights in the windows and lanterns at night, rings on the water in the rain.
 public sealed partial class Sky
 {
-    private const int BlueAcross = 20, BlueUp = 6, MistSheets = 5, MistCells = 14, Rings = 40, RingSides = 12, PaneCorners = 2700, CanalSheets = 15;
+    private const int BlueAcross = 20, BlueUp = 6, Rings = 40, RingSides = 12, PaneCorners = 2700, CanalSheets = 15;
     // What Canal takes at most: windows and lanterns at night; mist and rain are never there together
     private const int RingCorners = Rings * RingSides * 6, CanalCorners = PaneCorners + 36 * 8 * 3 + AllLampCorners + RingCorners;
     private const int LanternsAndLamps = 36 * 8 * 3 + AllLampCorners;
     private const float Water = -72;
     /// <summary>Where the bell of the clock tower hangs.</summary>
     public static readonly Vector3 Tower = new(0, -6590, 1900);
-
-    /// <summary>How much mist lies on the canals: from the end of the night until some time after sunrise, on seven mornings of ten, not in the rain.</summary>
-    public static float Mist(Air air)
-    {
-        var h = air.Hour;
-        if (Weather.Mix(h.Evening ? h.Day - 1 : h.Day, 71) % 10 >= 7) return 0;
-        var since = h.SinceSunrise > Hour.Whole / 2 ? h.SinceSunrise - Hour.Whole : h.SinceSunrise;       // before sunrise it counts down
-        return (float)(Math.Clamp((since + 2700) / 1200, 0, 1) * Math.Clamp((2700 - since) / 1500, 0, 1)) * (1 - air.Much(Look.Rain));
-    }
 
     private void Blue(Town town, Camera camera, double time, float much)
     {
@@ -42,15 +33,13 @@ public sealed partial class Sky
 
     private void Canal(Town town, Camera camera, double time, Air air, float rain)
     {
-        if (rain > 0.01f) { Lights(_ => RingsOnWater(camera, time, rain, air.Lit(new(0.85f, 0.90f, 0.95f), new(0.45f, 0.52f, 0.68f)), true)); RingsOnWater(camera, time, rain, air.Lit(new(0.85f, 0.90f, 0.95f), new(0.45f, 0.52f, 0.68f)), false); }
+        if (rain * FallMuch > 0.01f) { Lights(_ => RingsOnWater(camera, time, rain * FallMuch, air.Lit(new(0.85f, 0.90f, 0.95f), new(0.45f, 0.52f, 0.68f)), true)); RingsOnWater(camera, time, rain * FallMuch, air.Lit(new(0.85f, 0.90f, 0.95f), new(0.45f, 0.52f, 0.68f)), false); }
         var night = Math.Clamp(air.Hour.Night + 0.15f * rain, 0, 1);
         if (night > 0.05f)
         {
             Lights(room => LitPanes(camera, air, night, Panes.Value, room - LanternsAndLamps, 9000));
             if (air.Much(Look.Fog) <= 0.003f) { Lights(room => LampLight(camera, night, 0, Math.Min(AllLampCorners, room))); Lights(room => Lanterns(camera, time, night, 0, room)); }
         }
-        var mist = Mist(air) * (1 - air.Much(Look.Fog));
-        if (mist > 0.01f) MistOnWater(camera, time, mist, air.Lit(new(0.90f, 0.92f, 0.95f), new(0.16f, 0.19f, 0.28f)));
     }
 
     // --- windows ---
@@ -118,7 +107,7 @@ public sealed partial class Sky
                 var way = p.Middle - camera.Eye;
                 var far = way.Length();
                 if (pass != (far < 2500 ? 0 : far < 5000 ? 1 : 2) || far > farthest || Vector3.Dot(way, camera.Ahead) < -100 || !camera.Facing(way / far, 0.06f)) continue;
-                var lit = Math.Clamp((since - p.On) / 20, 0, 1) * Math.Clamp((p.Off - since) / 20, 0, 1) * Math.Clamp(night * 3, 0, 1);
+                var lit = Math.Clamp((since - p.On) / 20, 0, 1) * Math.Clamp((p.Off - since) / 20, 0, 1) * Math.Clamp(night * 3, 0, 1) * GlowMuch;
                 if (lit <= 0) continue;
                 // the bars go with their window or not at all, or it would be a plain yellow sheet. From afar one each way is enough
                 var fine = far < 3000;
@@ -154,13 +143,14 @@ public sealed partial class Sky
     private void Lanterns(Camera camera, double time, float night, float fog, int room = 9999)
     {
         var most = Corners.Count + room;
+        if (GlowMuch <= 0) return;
         void Halo(Vector3 at, float size, float light, int n)
         {
             var way = at - camera.Eye;
             var far = way.Length();
             if (far < 60 || Corners.Count + 24 > most || !camera.Facing(way / far, 0.1f + size / far)) return;
             var middle = at - way * (MathF.Min(60, far * 0.3f) / far);
-            light *= night * (1 - fog * (1 - MathF.Max(0.3f, MathF.Exp(-MathF.Max(0, far - 600) / 3500)))) * Between(far, fog) * (1 + 0.05f * MathF.Sin((float)(time * 5.3 % Math.Tau) + n) + 0.04f * MathF.Sin((float)(time * 11.7 % Math.Tau) + 2.3f * n));
+            light *= GlowMuch * night * (1 - fog * (1 - MathF.Max(0.3f, MathF.Exp(-MathF.Max(0, far - 600) / 3500)))) * Between(far, fog) * (1 + 0.05f * MathF.Sin((float)(time * 5.3 % Math.Tau) + n) + 0.04f * MathF.Sin((float)(time * 11.7 % Math.Tau) + 2.3f * n));
             Corner C(int k, float r, float a) { var (s, c) = MathF.SinCos(k * MathF.Tau / 8); return At(middle + (camera.Right * c + camera.Up * s) * (size * r), a > 0 ? new(1, 0.86f, 0.55f) : new(1, 0.62f, 0.25f), a * light); }
             for (var k = 0; k < 8; k++) Corners.AddRange([C(0, 0, 0.62f), C(k, 1, 0), C(k + 1, 1, 0)]);
         }
@@ -191,7 +181,7 @@ public sealed partial class Sky
             var (i, far) = _lamps[n];
             var l = LampPools.All[i];
             // softly gone before the count of lamps could make one pop
-            var light = night * Math.Clamp((9000 - far) / 3000, 0, 1) * (1 - fog * (1 - MathF.Max(0.25f, MathF.Exp(-MathF.Max(0, far - 600) / 3000))));
+            var light = GlowMuch * night * Math.Clamp((9000 - far) / 3000, 0, 1) * (1 - fog * (1 - MathF.Max(0.25f, MathF.Exp(-MathF.Max(0, far - 600) / 3000))));
             if (light < 0.01f) continue;
             // Right on the ground, drawn a hair towards the eye along the line of sight: so it cannot seem to float, from however low or far one looks
             var near = 0.003f + 1.6f / MathF.Max(60, far);
@@ -238,33 +228,6 @@ public sealed partial class Sky
             var light = 0.5f * (1 - t) * Math.Clamp((box * 0.75f - far) / 500, 0, 1) * (distant ? 0.8f * Math.Clamp((far - 1300) / 500, 0, 1) : 1);
             Corner C(int k, float q, float a) { var (s, c) = MathF.SinCos(k * MathF.Tau / sides); return At(middle + new Vector3(c, s, 0) * q, colour, a); }
             for (var k = 0; k < sides; k++) Four(C(k, r, 0), C(k, r + wide, light), C(k + 1, r + wide, light), C(k + 1, r, 0));
-        }
-    }
-
-    // --- mist: thin sheets that lie on the water and creep over the edge of the streets ---
-    private void MistOnWater(Camera camera, double time, float much, Vector3 colour)
-    {
-        const float cell = 620;
-        ReadOnlySpan<float> heights = [-62, -30, 14, 60, 115], thick = [0.44f, 0.34f, 0.23f, 0.15f, 0.08f];
-        var (x0, y0) = (MathF.Floor(camera.Eye.X / cell) - MistCells / 2, MathF.Floor(camera.Eye.Y / cell) - MistCells / 2);
-        var drift = (float)(time * 11 % 100000);
-        for (var s = 0; s < MistSheets; s++)
-        {
-            var (z, a) = (heights[s], thick[s]);
-            Corner C(int x, int y)
-            {
-                var at = new Vector3((x0 + x) * cell, (y0 + y) * cell, z);
-                var bank = 0.60f + 1.15f * Noise(new Vector3((at.X + drift) / 1100, (at.Y - 0.6f * drift) / 1100, s * 1.7f + drift / 2300));
-                var edge = Math.Clamp((MistCells / 2 * cell - Vector2.Distance(new(at.X, at.Y), new(camera.Eye.X, camera.Eye.Y))) / 1500, 0, 1);
-                return At(at, colour, much * a * Math.Clamp(bank, 0.05f, 1.2f) * edge);
-            }
-            for (var y = 0; y < MistCells; y++)
-                for (var x = 0; x < MistCells; x++)
-                {
-                    var middle = new Vector3((x0 + x + 0.5f) * cell, (y0 + y + 0.5f) * cell, z) - camera.Eye;
-                    if (Free < 6 || Vector3.Dot(middle, camera.Ahead) < -cell || middle.Length() > cell * 1.5f && !camera.Facing(Vector3.Normalize(middle), 0.5f * cell / middle.Length() + 0.05f)) continue;
-                    Four(C(x, y), C(x + 1, y), C(x + 1, y + 1), C(x, y + 1));
-                }
         }
     }
 }

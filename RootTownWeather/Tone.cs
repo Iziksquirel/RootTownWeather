@@ -25,6 +25,16 @@ public struct Shade
     public float Sun, Lamps;
     /// <summary>How far the evening sun and its shadows, which are painted into Mac Anu's ground, are evened out: 0 to 1.</summary>
     public float Even;
+
+    /// <summary>The same with the lamps as bright as the player wants them (0 to 1), and a night that is less dark: what the player walks on and looks at, not the sky.</summary>
+    public Shade For(float lamps, bool brighter, float night)
+    {
+        Lamps *= lamps;
+        if (!brighter || night <= 0) return this;
+        Vector3 Up(Vector3 v) { float P(float x) => x is > 0 and < 1 ? MathF.Pow(x, 1 - 0.45f * night) : x; return new(P(v.X), P(v.Y), P(v.Z)); }
+        (Ground, Extra, Water, Gift, Snowman, OnPeople) = (Up(Ground), Up(Extra), Up(Water), Up(Gift), Up(Snowman), Up(OnPeople));
+        return this;
+    }
 }
 
 /// <summary>

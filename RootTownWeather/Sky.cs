@@ -54,6 +54,7 @@ public sealed record Town(int Number, string Name, Vector2 Middle, float Wide, f
     /// <summary>Whether a look is one of this town's.</summary>
     public bool Can(Look look) => look switch
     {
+        Look.Fog or Look.CloudBank => false,                              // no fog any more
         _ when Relic || Slum => Relic && look == Look.Storm || Fires != null && look is Look.Fireworks or Look.Finale || Array.Exists(Turns!, t => t.Look == look),
         Look.BigShower => !Festive,
         Look.Fireworks or Look.Finale => Fires != null,
@@ -138,6 +139,10 @@ public sealed partial class Sky
     // How many corners each part may take. Together they stay under what fits.
     public const int FogCorners = Sheets * Across * Down * 6, MoonGlow = 4 * MoonSides * 6, MeteorCorners = Streams * 36, SignCorners = 900;
     private const int Sheets = 22, Across = 8, Down = 5, MoonSides = 36, Streams = 20, BigStreams = 150, BigCorners = 50 * 36;
+
+    // The player's own choice of how heavy it all looks (Plugin.cs). It never changes which weather there is, or when
+    /// <summary>How much comes down of what falls or drifts through the air, how bright lamps and windows are, and how bright lightning is: 1 = all of it, 0 = none.</summary>
+    public float FallMuch = 1, GlowMuch = 1, FlashMuch = 1;
 
     /// <summary>Whether the sky is bright enough to shine over dark houses next to it with Inkwell's soft glow on. Nothing that is hung then is a source of glow.</summary>
     public bool Bright;
