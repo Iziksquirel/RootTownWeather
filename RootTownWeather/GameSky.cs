@@ -64,6 +64,9 @@ internal sealed unsafe class GameSky : IDisposable
     private const int Winter = 0x7D0A, BulbsAt = 0x6F78, SnowmanAt = 0x5D88, ShowAt = 0x6E60, KnownAt = 0x6EA8, SecondsAt = 0x6EC0;
     /// <summary>The most corners that fit: the game takes 8,190 in one list, and this uses three.</summary>
     public const int List = 8190, Most = 3 * List;
+    /// <summary>The game's function for the camera between two steps (in Table too), and how long its first two instructions are (push rsi; sub rsp, 170h).</summary>
+    private const long Between = 0x14062D850;
+    private const int BetweenStart = 8;
     // The table in dev/sky.asm: 0 = the notes, else a game address
     private static readonly long[] Table = [0, 0x140C30D30, 0x141545990, 0x141545998, 0x140614990, SkyCode.Back, 0x14062D850, SkyCode.ShineBack, 0x1404EE900];
 
@@ -92,10 +95,29 @@ internal sealed unsafe class GameSky : IDisposable
         var found = mem.Resolve("roottownweather.town", SkyCode.Signature);
         if (found == 0) return "not found";
         nint Real(long address) => (nint)(found + (address - SkyCode.Base));
+        byte[]? whole = null;
         foreach (var (at, want) in SkyCode.Expected)
         {
             var now = new byte[want.Length];
-            if (mem.ReadBytes(Real(at), now) != now.Length || !now.AsSpan().SequenceEqual(want)) return $"different at {at:X}";
+            if (mem.ReadBytes(Real(at), now) != now.Length) return $"different at {at:X}";
+            // Since 0.8.46 ChaosGate itself has a jump at the start of this one while Inkwell is on
+            var hooked = at == Between && now[0] == 0xE9;
+            if (!now.AsSpan(hooked ? 5 : 0).SequenceEqual(want.AsSpan(hooked ? 5 : 0))) return $"different at {at:X}";
+            if (hooked) whole = want;
+        }
+        // Past ChaosGate's jump: the function's own first two instructions, then on to its third
+        nint between = 0;
+        if (whole != null)
+        {
+            between = mem.WriteCodeCave("roottownweather.camera", BetweenStart + 14, _ =>
+            {
+                var start = new byte[BetweenStart + 14];
+                whole.AsSpan(0, BetweenStart).CopyTo(start);
+                (start[BetweenStart], start[BetweenStart + 1]) = (0xFF, 0x25);   // jmp [the address right behind it]
+                BinaryPrimitives.WriteInt64LittleEndian(start.AsSpan(BetweenStart + 6), Real(Between) + BetweenStart);
+                return start;
+            });
+            if (between == 0) return "no room for the code";
         }
         // The notes outlive the plugin, as the code does, since the game may still be in it when the plugin is turned off
         if (!nint.TryParse(Environment.GetEnvironmentVariable(NotesKey), out var kept) || kept == 0)
@@ -108,7 +130,7 @@ internal sealed unsafe class GameSky : IDisposable
         _seen = Volatile.Read(ref *(uint*)(_notes + Seen));
         var code = (byte[])SkyCode.Code.Clone();
         var table = BinaryPrimitives.ReadInt32LittleEndian(code.AsSpan(4));
-        for (var i = 0; i < Table.Length; i++) BinaryPrimitives.WriteInt64LittleEndian(code.AsSpan(table + 8 * i), Table[i] == 0 ? (nint)_notes : Real(Table[i]));
+        for (var i = 0; i < Table.Length; i++) BinaryPrimitives.WriteInt64LittleEndian(code.AsSpan(table + 8 * i), Table[i] == 0 ? (nint)_notes : Table[i] == Between && between != 0 ? between : Real(Table[i]));
         var cave = mem.WriteCodeCave("roottownweather", code.Length, at =>
         {
             for (var i = code.Length - 8 * OwnAddresses; i < code.Length; i += 8)
