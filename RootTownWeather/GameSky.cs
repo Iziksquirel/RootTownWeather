@@ -60,8 +60,8 @@ internal sealed unsafe class GameSky : IDisposable
     private const string NotesKey = "ChaosGate.RootTownWeather.4";      // a new number whenever the notes change
     private const int Town = 0, Seen = 4, Object = 8, Bright = 0x10, Live = 0x14, Hung = 0x18, Call = 0x20, Busy = 0x28, NotesSize = 0x40, RoomSize = 0xC0000, Rooms = 8, OwnAddresses = 3;
     private const int TownNumber = 0x7D08, View = 0x7A90;
-    // Mac Anu: whether its Christmas version is up; its light bulbs (32 bytes each); an event of the game: -1 if there is none, when the game last knew how far it is, and how far
-    private const int Winter = 0x7D0A, BulbsAt = 0x6F78, ShowAt = 0x6E60, KnownAt = 0x6EA8, SecondsAt = 0x6EC0;
+    // Mac Anu: whether its Christmas version is up; its light bulbs (32 bytes each), and -1 where its snowman was; an event of the game: -1 if there is none, when the game last knew how far it is, and how far
+    private const int Winter = 0x7D0A, BulbsAt = 0x6F78, SnowmanAt = 0x5D88, ShowAt = 0x6E60, KnownAt = 0x6EA8, SecondsAt = 0x6EC0;
     /// <summary>The most corners that fit: the game takes 8,190 in one list, and this uses three.</summary>
     public const int List = 8190, Most = 3 * List;
     // The table in dev/sky.asm: 0 = the notes, else a game address
@@ -188,7 +188,7 @@ internal sealed unsafe class GameSky : IDisposable
         return since is >= 0 and < Weather.Dims + Weather.ShowLasts + Weather.Dims ? since : null;
     }
 
-    /// <summary>The Christmas town's light bulbs, as the game has put them up. Only right after Look; what makes no sense is left out.</summary>
+    /// <summary>The Christmas town's light bulbs, those that the game draws. Only right after Look; what makes no sense is left out.</summary>
     public List<Bulb> Decorations(GameMemory mem)
     {
         var bulbs = new List<Bulb>();
@@ -197,10 +197,14 @@ internal sealed unsafe class GameSky : IDisposable
         if (town == 0 || mem.ReadBytes(town + BulbsAt, head) != 16) return bulbs;
         var (from, many) = (BitConverter.ToInt64(head), BitConverter.ToInt64(head[8..]));
         if (from < 0x10000 || from % 4 != 0 || many is <= 0 or > 2000) return bulbs;
+        // The game still lists the bulbs of the snowman (kind 0), but only draws them while he stands there, and those of kind 2 never (0x1401FCB00)
+        var snowman = mem.ReadBytes(town + SnowmanAt, head[..8]) == 8 && BitConverter.ToInt64(head) != -1;
         var b = new byte[many * 32];
         if (mem.ReadBytes((nint)from, b) != b.Length) return bulbs;
         for (var i = 0; i < b.Length; i += 32)
         {
+            var kind = BitConverter.ToInt32(b, i + 16);
+            if (kind == 2 || (kind & 1) == 0 && !snowman) continue;
             var at = MemoryMarshal.Read<Vector3>(b.AsSpan(i));
             if (float.IsFinite(at.LengthSquared()) && at.Length() is > 1 and < 20000 && b[i + 12] <= 1) bulbs.Add(new(at, b[i + 12] == 1));
         }
