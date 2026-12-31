@@ -7,7 +7,7 @@ A [ChaosGate](https://github.com/dotChaosGate/ChaosGate) plugin for .hack//Epita
 - **The same for everyone:** all players with the plugin see the same sky at the same time.
 - **Δ Mac Anu's clock tower** shows the town's own time and strikes every six hours of it: twelve at noon and midnight, six at six.
 - While Δ Mac Anu has its Christmas town, it gets winter weather.
-- At New Year, from midnight ET as January 1, 2027 begins to midnight at the end of January 3, there are fireworks over Λ Carmina Gadelica, Θ Dun Loireag, Σ Fort Ouph and Ω Lia Fail: half an hour every 9 hours, and a last show that ends with the weekend. These towns stay at night until then, and Carmina's airship stays at its stop during each show. Δ Mac Anu is left as the game shows it on these days.
+- At New Year there are fireworks over Λ Carmina Gadelica, Θ Dun Loireag, Σ Fort Ouph and Ω Lia Fail: ten minutes every three hours, at 12, 3, 6 and 9 o'clock ET, from midnight as January 1, 2027 begins to the last show at 9 PM on January 7. The towns go dark for each show and then back to their usual hour and weather, and Carmina's airship stays at its stop until it is over.
 
 It also leaves out the white flash over the whole screen in areas with thunder, and the pale haze on far houses in the root towns.
 
@@ -18,7 +18,7 @@ They are in the plugin's settings, and on the AddOns page if you have the [AddOn
 - **Weather:** everything in the root towns on or off.
 - **Constellations:** the element symbols that sometimes show up in Λ Carmina Gadelica's sky.
 - **Clock:** a digital clock right under the map, in fields and dungeons too. **Clock time** picks what it shows: TWT (The World Time, the root towns' own, where a day takes 9 real hours), your Local Time, or the Server Time (US Eastern; the BBS shows UTC). It takes on Custom HUD's look if you use that. Drag it anywhere while the ChaosGate menu is open; until then it sits under the map, also under the one from Area Map. It hides together with the map (right stick), and stays while Area Map shows its big map. It can also be set to show only in the menu: then it comes up with the main menu, even when the map is hidden, and is gone otherwise.
-- **Fireworks volume:** Normal, Loud, Off or Quiet, on top of the game's effects volume.
+- **Rain and fireworks sound:** Normal, Loud, Off or Quiet, on top of the game's effects volume.
 - **Thunder flash:** the game's white flash in areas with thunder. It is off unless you turn it on.
 - **Rain and snow, Lightning, Night lights, Nights:** how heavy it looks on your screen. Less of what comes down or none of it, softer lightning and lamps or none, and nights that are less dark. The weather itself stays the same for everyone.
 - **Back to default**
@@ -27,7 +27,7 @@ They are in the plugin's settings, and on the AddOns page if you have the [AddOn
 
 - Only what you see and hear. Nobody else sees it, unless they have the plugin too.
 - Nothing is sent or received, nothing is automated, and no login data or server address is read. The weather is worked out from your PC's clock.
-- No game files are changed, and none are included. One rare weather shows a model that is read from your own copy of the game's disc image. The sounds and the moon are made by the plugin itself. The places of windows and lamps were measured in the game's town models.
+- No game files are changed, and none are included. One rare weather shows a model that is read from your own copy of the game's disc image. The sounds, rain too, and the moon are made by the plugin itself. The places of windows and lamps were measured in the game's town models.
 - The sounds follow the game's volume settings: thunder is as loud as the effects, the bell as loud as the effects or the music, whichever is set higher.
 
 ## How it works
@@ -42,7 +42,7 @@ Instructions are replaced with `GameMemory.PatchCode` by jumps to blocks written
 - [`build.py`](dev/build.py) puts the machine code of both files into `SkyCode.cs` and `ToneCode.cs`. `python3 dev/build.py check` compares it with what is there.
 - [`test`](test/Test.cs) checks the clock, the weather and that what is drawn always fits.
 
-Made for client 0.1.825a. It is added only if the game code it relies on is exactly as in that version. After a game update it does nothing until it is updated, and says so. If a town looks different for an event, it stays as the game draws it.
+Made for client 0.1.825a as updated on December 31, 2026. It is added only if the game code it relies on is exactly as in that version. After a game update it does nothing until it is updated, and says so. If a town looks different for an event, it stays as the game draws it.
 
 ## Build
 

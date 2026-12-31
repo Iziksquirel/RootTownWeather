@@ -133,7 +133,7 @@ public sealed partial class Sky
         var (wind, sunny, flies) = (air.Much(Look.Wind), air.Much(Look.Sunbeams), air.Much(Look.Fireflies) + air.Much(Look.BlueFireflies));
         var towers = storm + rainy;
         var covered = Math.Clamp(rain + snow + 0.92f * fog, 0, 1);
-        var stars = Math.Clamp(hour.Night * 1.8f - 0.8f, 0, 1) * (1 - covered) * (1 - bank);
+        var stars = Math.Clamp(hour.Night * 1.8f - 0.8f, 0, 1) * (1 - covered) * (1 - bank) * air.OwnSky;
         if (town.Number == Towns.DunLoireag.Number) stars *= 1 - Tone.Candle;  // an addon with a night of its own has its own stars there
         var rest = GameSkyMost - (town.Canals ? ClockCorners : 0) - (hour.Gold > 0 ? GlowCorners : 0) - (covered > 0 || bank > 0 ? GreyCorners : 0) - (air.Aurora > 0 ? AuroraCorners : 0) - (air.Rainbow > 0 ? BowCorners : 0)
             - (rain > 0 ? Drops * 3 : 0) - (snow > 0 ? Flakes * 6 : 0) - (fog > 0 || bank > 0 ? FogCorners : 0) - (towers > 0 ? StormCorners : 0) - (above > 0 ? BoltCorners : 0) - (misty > 0 ? SeaCorners : 0) - (wind > 0 && !air.Over ? LeafCorners : 0) - 36;
@@ -211,8 +211,9 @@ public sealed partial class Sky
     private Corner OnSky(Town town, Camera camera, Vector3 way, Vector3 colour, float alpha, float depth)
     {
         way = town.Pin(camera.Eye, way);
-        return At(camera.Eye + way * (depth * town.ToSky(camera.Eye, way)), colour, alpha);
+        return At(camera.Eye + way * (depth * town.ToSky(camera.Eye, way)), colour, alpha * _ownSky);
     }
+    private float _ownSky = 1;                                            // Air.OwnSky of what is being drawn
 
     private void Four(Corner a, Corner b, Corner c, Corner d) => Corners.AddRange([a, b, c, a, c, d]);
 

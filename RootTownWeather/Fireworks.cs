@@ -12,7 +12,7 @@ public sealed partial class Sky
     private const int Places = 8, FireworkCorners = 16000;
     /// <summary>How long a shell rises, and how long its sparks burn, in seconds.</summary>
     public const float Rise = 1.7f, Burn = 4.8f;
-    /// <summary>The year begins with a volley of big ones side by side, let off at midnight. For so many seconds nothing else is.</summary>
+    /// <summary>The year begins with a volley of big ones side by side, the first of the first show. For so many seconds nothing else is.</summary>
     public const double Volley = 5;
     /// <summary>How long the finale is that ends each show, and how often it comes when only that was picked.</summary>
     public const double FinaleLasts = 150, FinaleEvery = 165;
@@ -70,7 +70,7 @@ public sealed partial class Sky
     {
         if (town.Slum && air.Much(Look.SquareFireworks) > 0.3f) foreach (var shell in Slum.Shells(air, from, to)) yield return shell;
         if (town.Fires == null || air.Now != Look.Fireworks && air.Was != Look.Fireworks) yield break;
-        var midnight = Weather.NewYear * Weather.Turn;
+        var midnight = Weather.FirstShell;
         if (!air.Again && from < midnight + Volley && to > midnight)
             for (var k = 0; k < 8; k++)
             {

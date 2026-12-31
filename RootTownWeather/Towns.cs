@@ -74,7 +74,7 @@ public static class Towns
         FogLights = [new(new(2400, -1960, 230), new(1, 0.82f, 0.50f), 950, new(0, 1)), new(new(-2400, -1960, 230), new(1, 0.62f, 0.86f), 950, new(0, 1)), new(new(-2400, 1960, 230), new(0.64f, 0.66f, 1), 950, new(0, -1)), new(new(2400, 1960, 230), new(0.68f, 1, 0.64f), 950, new(0, -1)), new(new(-760, 3560, 440), new(1, 0.88f, 0.58f), 800, default)],
     };
     // Mac Anu at Christmas. The client gives it a winter sky with clouds and mountains (its own colours for them count, see dev/tone.c), so by day hardly
-    // anything changes here. The snowman stands at (-1, -5201) on ground that is 300 high, is 1,100 high, with nine chests in a ring around it.
+    // anything changes here. A snowman stood at (-1, -5201) until December 31.
     public static readonly Town MacAnuAtChristmas = MacAnu with
     {
         Festive = true, Turns = [(Look.Clear, 8), (Look.Snow, 6), (Look.Fog, 3), (Look.Blizzard, 3)], RainbowSide = null, AuroraSide = -MathF.PI / 2, Low = 0.11f,
@@ -88,8 +88,8 @@ public static class Towns
         Lamps =
         [
             .. MacAnu.Lamps,
-            // at the snowman's feet, so that it stands in a soft light of its own; the chests have none
-            new Lamp(new(-300, -5000, 390), 620, new(0.34f, 0.29f, 0.21f)), new Lamp(new(300, -5000, 390), 620, new(0.34f, 0.29f, 0.21f)), new Lamp(new(-280, -5460, 390), 620, new(0.34f, 0.29f, 0.21f)), new Lamp(new(280, -5460, 390), 620, new(0.34f, 0.29f, 0.21f)),
+            // where the snowman stood in a soft light until December 31: out, but still here, as dev/parts.py counts them
+            new Lamp(new(-300, -5000, 390), 620, default), new Lamp(new(300, -5000, 390), 620, default), new Lamp(new(-280, -5460, 390), 620, default), new Lamp(new(280, -5460, 390), 620, default),
         ],
     };
     // end of the lamps

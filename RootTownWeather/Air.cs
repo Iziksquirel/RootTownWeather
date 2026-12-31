@@ -27,19 +27,20 @@ public sealed class Air
     public bool Over;
     public float Much(Look look) => Over && (look is Look.Rain or Look.Snow or Look.Fog) ? 0 : One(look) + (Under && look == Look.Rain ? One(Look.Storm) : 0);
     public float Below(Look look) => Over ? One(look) : 0;
-    /// <summary>How many of the fireworks are let off at a moment near this one: few while the weather changes, none before the last fog is gone, and none from the finale on, which has its own.</summary>
+    /// <summary>When the first of the fireworks goes up, some seconds after the town went dark. Long ago, if they were picked in the settings.</summary>
+    public double Start = double.NegativeInfinity;
+    /// <summary>How many of the fireworks are let off at a moment near this one: none before the start, and none from the finale on, which has its own.</summary>
     public float LetOff(double when)
     {
         if (Now != Look.Fireworks && Was != Look.Fireworks || Again || when >= End - Sky.FinaleLasts) return 0;
-        var since = when - Turn * Weather.Turn;
-        if (Turn == Weather.NewYear && since >= 0) return since < Sky.Volley ? 0 : 1;   // the volley is on its own then
-        if (Now == Was) return 1;
-        return Was == Look.Fog && since < Weather.Change ? 0 : Weather.Soft(since);
+        return when < Start + (Start == Weather.FirstShell ? Sky.Volley : 0) ? 0 : 1;          // the volley is on its own then
     }
-    private float One(Look look) => (Now == look ? Part : 0) + (Was == look ? 1 - Part : 0);
+    /// <summary>How much of this addon's own sky there is. None while the game has a sky of its own there, which lies behind it.</summary>
+    public float OwnSky = 1;
+    internal float One(Look look) => (Now == look ? Part : 0) + (Was == look ? 1 - Part : 0);
 
-    /// <summary>Works it out. Only = a look to keep, kept = a time of day to keep (0 = by the clock).</summary>
-    public static Air At(Town town, double time, Look? only, int kept)
+    /// <summary>Works it out. Only = a look to keep, kept = a time of day to keep (0 = by the clock). Live = how many seconds the game's own dark sky over this town has lasted.</summary>
+    public static Air At(Town town, double time, Look? only, int kept, double? live = null)
     {
         var air = new Air { Hour = Hour.At(time), Under = Weather.Under(town), Over = Weather.Over(town) };
         (air.Turn, air.Now, air.Was, air.Part) = Weather.At(town, time);
@@ -47,22 +48,36 @@ public sealed class Air
         if (shown is { } keep) (air.Now, air.Was, air.Part) = keep is Look.Aurora or Look.Rainbow or Look.DoubleRainbow or Look.DiamondDust ? (Look.Clear, Look.Clear, 1) : keep == Look.Finale ? (Look.Fireworks, Look.Fireworks, 1) : (keep, keep, 1);
         air.Again = shown == Look.Finale;
         air.Began = shown == null ? air.Turn * Weather.Turn : Slum.Picked + Math.Floor((time - Slum.Picked) / Slum.GrassAgain) * Slum.GrassAgain;   // picked by hand it starts then, and over again
-        if (shown == null && air.Now == Look.Fireworks) air.End = Weather.ShowEnds(town, air.Turn);
-        else if (shown == null && air.Was == Look.Fireworks) air.End = air.Turn * Weather.Turn;
+        var dims = live is { } since0 ? Weather.Dimmed(since0) : 0;
+        if (dims > 0)
+        {
+            // the weather goes, and at the end it comes back; nothing falls or drifts before the game's own sky
+            var usual = air.Part >= 0.5f ? air.Now : air.Was;
+            (air.Was, air.Now, air.Part, air.OwnSky) = (usual, Look.Fireworks, dims, 1 - dims);
+        }
+        var show = dims <= 0 && shown == null && (air.Now == Look.Fireworks || air.Was == Look.Fireworks);
+        if (show) (air.Start, air.End) = (air.Turn * Weather.Turn + Weather.Dims, air.Turn * Weather.Turn + Weather.Dims + Weather.ShowLasts);
         if (!town.Cycle) return air;
         if (kept == 0 && shown is Look.Fireworks or Look.Finale) kept = 3;       // they are for the night
         if (kept != 0) air.Hour = Hour.Kept(kept, air.Hour.Day);
+        if (show && air.Much(Look.Fireworks) is > 0 and var dark && air.Hour.Night < 1)        // the town goes dark for a show, whatever time it is
+        {
+            var usual = air.Hour;
+            air.Hour = Hour.Kept(3, usual.Day) with { Night = usual.Night + (1 - usual.Night) * dark, Gold = usual.Gold * (1 - dark), Evening = usual.Evening };
+        }
+        // The clock on the tower and the windows go on by the town's own time
+        if (dims > 0) air.Hour = air.Hour with { Night = air.Hour.Night + (1 - air.Hour.Night) * dims, Gold = air.Hour.Gold * (1 - dims) };
         air.Dark = Math.Max(air.Hour.Night, town.Number == Towns.DunLoireag.Number ? Tone.Candle : 0);
         var night = Math.Clamp(air.Hour.Night * 2 - 1, 0, 1);
-        if (town.AuroraSide != null) air.Aurora = night * (shown == Look.Aurora || shown == null && Hour.Aurora(air.Hour.Day) ? 1 : 0) * (1 - air.Much(Look.Rain)) * (1 - air.Much(Look.Fog)) * (1 - air.Much(Look.Snow)) * (1 - air.Much(Look.CloudBank)) * (1 - air.Much(Look.Blizzard));
+        if (town.AuroraSide != null) air.Aurora = air.OwnSky * night * (shown == Look.Aurora || shown == null && Hour.Aurora(air.Hour.Day) ? 1 : 0) * (1 - air.Much(Look.Rain)) * (1 - air.Much(Look.Fog)) * (1 - air.Much(Look.Snow)) * (1 - air.Much(Look.CloudBank)) * (1 - air.Much(Look.Blizzard));
         if (town.Festive) air.DiamondDust = shown == Look.DiamondDust ? 1 : shown == null || shown == Look.Clear ? Glitter(air.Hour) * air.Much(Look.Clear) : 0;
         if (town.RainbowSide != null)
         {
             // after rain, by day: it comes with the first sun and is gone after some minutes
             var since = time - air.Turn * Weather.Turn;
-            var some = air.Was == Look.Rain && air.Now == Look.Clear && Weather.Mix(air.Turn, 61) % 10 < 6 ? (float)(Math.Clamp((since - 40) / 60, 0, 1) * Math.Clamp((780 - since) / 120, 0, 1)) : 0;
+            var some = air.Was == Look.Rain && air.Now == Look.Clear && !Weather.Show(air.Turn) && Weather.Mix(air.Turn, 61) % 10 < 6 ? (float)(Math.Clamp((since - 40) / 60, 0, 1) * Math.Clamp((780 - since) / 120, 0, 1)) : 0;
             air.Double = shown == Look.DoubleRainbow || shown == null && Weather.Mix(air.Turn, 62) % 20 == 0;     // super rare: one rainbow in twenty
-            air.Rainbow = (shown is Look.Rainbow or Look.DoubleRainbow ? 1 : shown == null ? some : 0) * (1 - air.Hour.Night) * (1 - air.Hour.Gold);
+            air.Rainbow = (shown is Look.Rainbow or Look.DoubleRainbow ? 1 : shown == null ? some : 0) * (1 - air.Hour.Night) * (1 - air.Hour.Gold) * air.OwnSky;
         }
         return air;
     }

@@ -18,7 +18,7 @@ public sealed class Config
     public bool ClockInMenu { get; set; }
     /// <summary>What the clock shows: 0 The World Time, 1 the time of the player's PC, 2 the server's (US Eastern).</summary>
     public int ClockTime { get; set; }
-    /// <summary>How loud the fireworks are: 0 normal, 1 loud, 2 off, 3 quiet.</summary>
+    /// <summary>How loud the fireworks and the rain are: 0 normal, 1 loud, 2 off, 3 quiet.</summary>
     public int Fireworks { get; set; }
     /// <summary>How it looks on this screen, never which weather there is. The first three: 0 all of it, 1 less, 2 none; the nights: 0 dark, 1 brighter.</summary>
     public int Falling { get; set; }
@@ -51,6 +51,7 @@ public sealed class Plugin : IChaosPlugin
     private readonly Bell _bell = new();
     private readonly Rumble _rumble = new();
     private readonly Crackle _crackle = new();
+    private readonly Rain _rain = new();
     private readonly MapClock _clock = new();
     private bool _clockBroken;
     private double? _clockMoved;
@@ -62,7 +63,7 @@ public sealed class Plugin : IChaosPlugin
     private double _seenAt = double.NegativeInfinity;
     private string? _toneSaid;
     private double _decoratedAt = double.NegativeInfinity;
-    private (int, int) _decorated;
+    private int _decorated = -1;
     private string? _said;
     private bool _broken;
     /// <summary>The root town that the player is in, also while its weather is off.</summary>
@@ -81,7 +82,7 @@ public sealed class Plugin : IChaosPlugin
             $"Clock\t{ClockText}\t{ClockHelp}",
             $"Clock time\t{ClockTimeText}\t{(_config.ClockTime == 1 ? "Your PC's own time" : _config.ClockTime == 2 ? "US Eastern" : "The World Time, the towns' own")}",
             $"Thunder flash\t{AddOnsEntry.OnOff(!_config.NoFlash)}\tWhite screen at lightning in thunder areas",
-            $"Fireworks volume\t{FireworksVolumes[FireworksVolume].Name}\tFollows the game's effects volume too",
+            $"Rain and fireworks sound\t{FireworksVolumes[FireworksVolume].Name}\tFollows the game's effects volume too",
             $"Rain and snow\t{Much[Of(_config.Falling, 3)]}\tHow much of it comes down on your screen",
             $"Lightning\t{Soft[Of(_config.Lightning, 3)]}\tHow bright it lights up a root town",
             $"Night lights\t{Soft[Of(_config.NightLights, 3)]}\tGlow of lamps, windows, shops and the gate",
@@ -100,6 +101,7 @@ public sealed class Plugin : IChaosPlugin
         _bell.Dispose();
         _rumble.Dispose();
         _crackle.Dispose();
+        _rain.Dispose();
         _clock.Dispose();
         _thunder.Dispose();
         _far.Dispose();
@@ -159,7 +161,7 @@ public sealed class Plugin : IChaosPlugin
     private Action? _first;
     private int _entered;
     private double _enteredAt = double.NegativeInfinity;
-    private Air AirOf(Town town, double time) => Air.At(town, time, null, 0);
+    private Air AirOf(Town town, double time) => Air.At(town, time, null, 0, town.Number == Towns.MacAnu.Number ? _game.Show(_ctx.Memory) : null);
 
     // The game's own picture may be drawn on another thread than the overlay's
     private readonly object _gate = new();
@@ -203,7 +205,6 @@ public sealed class Plugin : IChaosPlugin
             var (number, camera, festive) = _game.Read(_ctx.Memory);
             if (camera == null || Towns.Of(number, festive || number == Towns.MacAnu.Number && Winter) is not { } town || town.Cycle && !_tone.Works) return;
             var time = Now;
-            if (Weather.LeftToTheGame(town, time)) return;
             // The game first goes through the whole town and works out the colours of its parts after that, so this still counts for the same picture
             Graphics();
             if (town.Cycle) _tone.Set(town, AirOf(town, time) is var now ? ShadeOf(town, now, _sky.Flash(town, time, now)) : default);
@@ -211,7 +212,7 @@ public sealed class Plugin : IChaosPlugin
             if (_strange.Contains(town.Key)) return;
             _sky.Ships.Clear();
             if (town.Canals) _sky.Ships.AddRange(Sky.Gondolas);
-            if (town.Festive) (_sky.Bulbs, _, _sky.Gold) = _game.Decorations(_ctx.Memory);
+            if (town.Festive) _sky.Bulbs = _game.Decorations(_ctx.Memory);
             var step = _game.Step;
             (time, _sky.Step) = _pace.At(step, time);
             _sky.Draw(town, camera, time, AirOf(town, time), _config.Signs);
@@ -238,8 +239,7 @@ public sealed class Plugin : IChaosPlugin
             try
             {
                 var (sky, now) = (new Sky(), Now);
-                sky.Bulbs = [new(new(0, 900, 300), true, false)];
-                sky.Gold = new(new(0, 700, 20), new(-2, 0, 0), new(0, -2, 0), new(0, 0, 2));
+                sky.Bulbs = [new(new(0, 900, 300), true)];
                 sky.Ships.Add(new(200, 900, 300));
                 var camera = new Camera { Eye = new(0, 0, 200), Ahead = System.Numerics.Vector3.UnitY, Right = System.Numerics.Vector3.UnitX, Up = System.Numerics.Vector3.UnitZ, Wide = 0.6f, High = 0.5f };
                 foreach (var town in Towns.All.Append(Towns.MacAnuAtChristmas)) foreach (Look look in Enum.GetValues<Look>()) if (town.Can(look))
@@ -290,8 +290,7 @@ public sealed class Plugin : IChaosPlugin
             }
             _here = camera != null ? Towns.Of(number, festive) : null;
             if (_here is { Slum: true }) { if (Slum.Picked == 0) Slum.Picked = Now; Grass.Ask(Path.GetDirectoryName(Environment.ProcessPath)); }
-            var left = Weather.LeftToTheGame(_here, Now);
-            var town = _config.On && !left ? _here : null;
+            var town = _config.On ? _here : null;
             if (_far.Keep(_ctx.Memory, town != null) is { } far && _farSaid.Add(far)) _ctx.Log.Info($"banners and the like in the root towns: {far}");
             var time = Now;
             if (town == null || town.ShipLight == null) _berth.Keep(_ctx.Memory, false);
@@ -300,10 +299,6 @@ public sealed class Plugin : IChaosPlugin
                 _game.TakeDown();
                 if (_here == null && _config.On) { _game.Await(_first ??= OnFirstPicture); WarmUp(); }
                 _tone.Off();
-                if (!left || !_config.On) return;
-                _bell.Hear(Hour.At(time), camera!);                       // the bell and the clock's hands are all that stays
-                _sky.OnlyHands(camera!, time, Air.At(_here!, time, null, 0));
-                _game.Hang(_here!.Number, CollectionsMarshal.AsSpan(_sky.Corners), _game.Step + 1, false);
                 return;
             }
             var air = AirOf(town, time);
@@ -337,14 +332,14 @@ public sealed class Plugin : IChaosPlugin
                 if (Grass.Said is { } read && _farSaid.Add(read)) _ctx.Log.Info($"the Mad Grass: {read}");
             }
             else if (air.Much(Look.Storm) is > 0 and var storm) _rumble.Hear(time, camera!, storm * (air.Under ? 1 : 0.6f));
-            if (air.Now == Look.Fireworks || air.Was == Look.Fireworks && air.Part < 1 || air.Much(Look.SquareFireworks) > 0.3f) _crackle.Hear(town, air, time, camera!, FireworksVolumes[FireworksVolume].Much);
+            _rain.Hear(time, camera!, Patter.Much(town, air) * FireworksVolumes[FireworksVolume].Much);
+            if (town.Fires != null && (air.Now == Look.Fireworks || air.Was == Look.Fireworks && air.Part < 1) || air.Much(Look.SquareFireworks) > 0.3f) _crackle.Hear(town, air, time, camera!, FireworksVolumes[FireworksVolume].Much);
             if (town.Festive && !(_ctx.Game.Time - _decoratedAt is >= 0 and var ago && ago < (_ctx.Game.Time - _enteredAt < 3 ? 0.1 : 1)))
             {
                 // read once a second, more often at first, as the game puts them up a moment after the town
-                (_decoratedAt, (var bulbs, var chests, var gold)) = (_ctx.Game.Time, _game.Decorations(_ctx.Memory));
-                (_sky.Bulbs, _sky.Gold) = (bulbs, gold);
-                if (_decorated != (bulbs.Count, chests)) _ctx.Log.Info($"Christmas in Mac Anu: {bulbs.Count} lights, {chests} chests{(gold == null ? "" : ", one of them golden")}");
-                _decorated = (bulbs.Count, chests);
+                (_decoratedAt, _sky.Bulbs) = (_ctx.Game.Time, _game.Decorations(_ctx.Memory));
+                if (_decorated != _sky.Bulbs.Count) _ctx.Log.Info($"Christmas in Mac Anu: {_sky.Bulbs.Count} lights");
+                _decorated = _sky.Bulbs.Count;
             }
             if (_game.Ready) return;
             var step = _game.Step + 1;
@@ -385,7 +380,7 @@ public sealed class Plugin : IChaosPlugin
         if (Ui.Button("Clock time: " + ClockTimeText)) Change(3);
         if (ClockAt == null) Ui.TextWrapped("While this menu is open, the clock can be dragged anywhere.");
         else if (Ui.Button("Clock back under the map")) { (_config.ClockX, _config.ClockY) = (null, null); Save(); }
-        if (Ui.Button("Fireworks volume: " + FireworksVolumes[FireworksVolume].Name)) Change(5);
+        if (Ui.Button("Rain and fireworks sound: " + FireworksVolumes[FireworksVolume].Name)) Change(5);
         if (Ui.Button("Rain and snow: " + Much[Of(_config.Falling, 3)])) Change(6);
         if (Ui.Button("Lightning: " + Soft[Of(_config.Lightning, 3)])) Change(7);
         if (Ui.Button("Night lights: " + Soft[Of(_config.NightLights, 3)])) Change(8);

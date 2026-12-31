@@ -3,21 +3,17 @@ using System.Runtime.InteropServices;
 
 namespace RootTownWeather;
 
-/// <summary>A chest as it stands there: its place, and which way its sides, its depth and its height go, as long as it is large. Its front is at -Y.</summary>
-public readonly record struct Chest(Vector3 At, Vector3 X, Vector3 Y, Vector3 Z);
-/// <summary>A light bulb of the Christmas town: where, red or green, and whether it is one of the snowman's.</summary>
-public readonly record struct Bulb(Vector3 At, bool Green, bool Snowman);
+/// <summary>A light bulb of the Christmas town: where, red or green.</summary>
+public readonly record struct Bulb(Vector3 At, bool Green);
 
 // Mac Anu while its Christmas version is up. Weather of its own: big slow flakes, a blizzard, diamond dust on clear mornings, red and green northern
-// lights; at night the strings of lights glow, the snowman stands in a soft light, and the gems of the golden chest before it shine.
+// lights; at night the strings of lights glow. The snowman and the presents, which had lights here, are gone from the game since December 31, 2026.
 public sealed partial class Sky
 {
-    private const int NightCorners = BlueAcross * BlueUp * 6, LanternCorners = 36 * 8 * 3, GemCorners = 2 * (GemSides * 3 + 12), GemSides = 14;
-    private static readonly Vector3 Snowman = new(-1, -5201, 290);
+    private const int NightCorners = BlueAcross * BlueUp * 6, LanternCorners = 36 * 8 * 3;
 
-    /// <summary>The bulbs, and the golden chest if it is there, as the game has them (GameSky.Decorations).</summary>
+    /// <summary>The bulbs, as the game has them (GameSky.Decorations).</summary>
     public IReadOnlyList<Bulb> Bulbs = [];
-    public Chest? Gold;
 
     /// <summary>Time as the wind goes: it blows in gusts, but never backwards.</summary>
     private static double Gusty(double time) => time + 1.5 * Math.Sin(time * 0.31) + 0.5 * Math.Sin(time * 0.83 + 1);
@@ -29,10 +25,10 @@ public sealed partial class Sky
         var covered = Math.Clamp(snow + storm, 0, 1);
         var night = hour.Night;
         var dark = Math.Clamp(night * 1.6f - 0.3f, 0, 1);
-        var stars = Math.Clamp(night * 1.8f - 0.8f, 0, 1) * (1 - covered);
+        var stars = Math.Clamp(night * 1.8f - 0.8f, 0, 1) * (1 - covered) * air.OwnSky;
 
         // The sky and what falls have their room first, and always the same, wherever the player looks: else there were clouds instead of stars as soon as he
-        // turned to the snowman, because its lights had taken the room. What is left goes to the lights, those that matter most first
+        // turned to where many lights are, because they had taken the room. What is left goes to the lights, those that matter most first
         var least = Math.Clamp(covered * 3, 0, 1);
         var starRoom = stars > 0.01f ? (int)((air.Aurora > 0.01f ? 1700 : 2500) - 900 * least) : 0;
         var sky = starRoom + (stars > 0.01f ? 36 : 0) + (night > 0.05f ? NightCorners : 0) + (air.Aurora > 0.01f ? AuroraCorners : 0) + (hour.Gold > 0.01f ? GlowCorners : 0) + (covered > 0.01f ? GreyCorners : 0);
@@ -53,7 +49,6 @@ public sealed partial class Sky
         if (night > 0.02f) Part(12, GateCorners, GateCorners, _ => GateLight(town, camera, time, night, 0));
         if (night > 0.05f)
         {
-            if (Gold is { } gold) Part(13, GemCorners, GemCorners, _ => Gems(gold, camera, time, dark, 0));
             Part(11, 3600, 60, room => Strings(camera, time, dark, 0, covered, room));
             Part(8, LanternCorners, 24, room => Lanterns(camera, time, night, 0, room));
             Part(8, AllLampCorners, LampCorners, room => LampLight(camera, dark, 0, room));
@@ -121,7 +116,7 @@ public sealed partial class Sky
             var bulb = Bulbs[i];
             var way = bulb.At - camera.Eye;
             var far = way.Length();
-            var size = (bulb.Snowman ? 48 : 125) * (1 + 0.9f * MathF.Min(1, thick) + 0.35f * snow);
+            var size = 125 * (1 + 0.9f * MathF.Min(1, thick) + 0.35f * snow);
             size = MathF.Min(size, far * 0.3f);                             // right before the eye it would fill the picture
             if (far < 60 || far > 14000 || !camera.Facing(way / far, 0.02f + size / far)) continue;
             _strings.Add((bulb, way, far, size, i));
@@ -148,32 +143,6 @@ public sealed partial class Sky
     }
 
     private static int Sides(float far) => far < 2600 ? 8 : 5;
-
-    // --- the golden chest under the snowman: the gem on its front and the one on its lid shine, and nothing else of it ---
-    private void Gems(Chest chest, Camera camera, double time, float night, float fog)
-    {
-        night *= GlowMuch;
-        if (night <= 0.01f) return;
-        // in the chest's own measure: where the gem is, half its width and height, and which way up its side goes
-        foreach (var (at, wide, high, up, n) in new[] { (new Vector3(0, -35, 22), 19.5f, 13f, Vector3.UnitZ, 0), (new Vector3(0, -30.1f, 67.4f), 19f, 11f, Vector3.Normalize(new(0, 17.6f, 30.1f)), 1) })
-        {
-            Vector3 Go(Vector3 v) => chest.X * v.X + chest.Y * v.Y + chest.Z * v.Z;
-            var outward = Vector3.Cross(Vector3.UnitX, up);
-            var middle = chest.At + Go(at + outward * 1.5f);
-            var way = middle - camera.Eye;
-            var far = way.Length();
-            if (far < 40 || far > 9000 || Vector3.Dot(way, Go(outward)) >= 0 || !camera.Facing(way / far, 0.05f + 120 / far)) continue;
-            var near = 0.002f + 2 / far;                                  // a hair towards the eye, so it doesn't flicker on the chest
-            var light = night * (0.88f + 0.12f * MathF.Sin((float)(time * 1.3 % Math.Tau) + n)) * Math.Clamp((9000 - far) / 3000, 0, 1) * (1 - fog * (1 - MathF.Max(0.4f, MathF.Exp(-MathF.Max(0, far - 600) / 3500))));
-            // it plays from sea green to lilac, like the gem's own picture
-            Vector3 Hue(float k) => Vector3.Lerp(new(0.42f, 1, 0.86f), new(0.78f, 0.66f, 1), 0.5f + 0.5f * MathF.Sin(k * MathF.Tau + (float)(time * 0.5 % Math.Tau) + 2 * n));
-            Corner P(float x, float y, Vector3 colour, float a) { var on = middle + Go(Vector3.UnitX * x + up * y); return At(on + (camera.Eye - on) * near, colour, a * light); }
-            Corner H(int k) { var (s, c) = MathF.SinCos(k * MathF.Tau / GemSides); return P(c * wide * 2.3f, s * high * 2.6f, Hue(k / (float)GemSides), 0); }
-            for (var k = 0; k < GemSides; k++) Corners.AddRange([P(0, 0, Hue(0.25f), 0.55f), H(k), H(k + 1)]);
-            Corner D(int k) => P(k % 4 is 0 ? wide : k % 4 is 2 ? -wide : 0, k % 4 is 1 ? high : k % 4 is 3 ? -high : 0, Hue(k % 4 / 4f), 0.60f);
-            for (var k = 0; k < 4; k++) Corners.AddRange([P(0, 0, new(0.95f, 1, 1), 0.85f), D(k), D(k + 1)]);
-        }
-    }
 
     // --- big flakes: slow, no wind, swaying as they come down ---
     private void BigFlakes(Camera camera, double time, float much, Vector3 colour, int round, int room)

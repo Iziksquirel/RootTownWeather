@@ -8,9 +8,9 @@ namespace RootTownWeather;
 public sealed class Clouds : IDisposable
 {
     /// <summary>The layer in "mov dx, 14h", where the game hands on the clouds.</summary>
-    public const long Site = 0x141033B9C;
+    public const long Site = 0x1410770EC;
     // From the last of the values before it up to the call
-    private const string Signature = "C6 44 24 58 01 C7 44 24 50 00 00 7A 44 C6 44 24 40 00 48 C7 44 24 38 00 00 00 00 48 C7 44 24 30 04 00 00 00 48 C7 44 24 20 00 00 00 00 48 89 F9 66 BA 14 00 4C 8D 85 70 02 00 00 49 89 F1 E8 53 F8 00 00";
+    private const string Signature = "C6 44 24 58 01 C7 44 24 50 00 00 7A 44 C6 44 24 40 00 48 C7 44 24 38 00 00 00 00 48 C7 44 24 30 04 00 00 00 48 C7 44 24 20 00 00 00 00 48 89 F9 66 BA 14 00 4C 8D 85 70 02 00 00 49 89 F1 E8 A3 F7 FC FF";
     private const int In = 50;
     private CodePatch? _patch;
     private bool _tried;

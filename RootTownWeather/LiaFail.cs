@@ -37,7 +37,7 @@ public static class Lia
     /// <summary>The thunderstorm in the middle of a rain, in seconds since its turn began; null = it only rains, as in two of three. As in Dun Loireag it always rains before it and after it.</summary>
     public static (double From, double To)? Storm(long turn)
     {
-        if (Weather.Of(Town, turn) != Look.Rain || Weather.Mix(turn, 506) % 3 != 0) return null;
+        if (Weather.Show(turn) || Weather.Of(Town, turn) != Look.Rain || Weather.Mix(turn, 506) % 3 != 0) return null;
         var from = 60 * (6 + 4 * Weather.Unit(Weather.Mix(turn, 507)));
         return (from, from + 60 * (9 + 5 * Weather.Unit(Weather.Mix(turn, 508))));
     }

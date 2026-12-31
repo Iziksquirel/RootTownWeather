@@ -30,7 +30,7 @@ public static class Pops
     /// <summary>A bigger one is seen nearer, so it is heard a little sooner.</summary>
     public static double After(float big) => Latest - 0.35 * big;
 
-    private struct Random(ulong x)
+    internal struct Random(ulong x)
     {
         public float Noise() { x ^= x << 13; x ^= x >> 7; x ^= x << 17; return (x >> 40) / (float)(1 << 23) - 1; }
         public float Next() => 0.5f + 0.5f * Noise();
@@ -42,7 +42,7 @@ public static class Pops
     private static readonly Voice[] Voices = [new(1500, 0.003f, 0.030f, 0.55f, 1.00f, 0.16f, 0.30f, 0.75f), new(3800, 0.0012f, 0.022f, 0.85f, 0.75f, 0.12f, 0.34f, 1.0f), new(650, 0.009f, 0.060f, 0.45f, 1.00f, 0.26f, 0.42f, 1.3f)];
 
     // A filter of two poles (Butterworth), low or high
-    private struct Filter(float hertz, bool high)
+    internal struct Filter(float hertz, bool high)
     {
         private readonly float _k = MathF.Tan(MathF.PI * hertz / Rate);
         private float _a, _b;
@@ -56,7 +56,7 @@ public static class Pops
         }
     }
     // Noise between two pitches, always as loud as any other. Each part of the sound has its own: the same noise twice a moment apart rings like metal
-    private static float[] Band(ref Random random, int length, float low, float high)
+    internal static float[] Band(ref Random random, int length, float low, float high)
     {
         var (up, down, sum) = (new Filter(high, false), new Filter(low, true), 0.0);
         for (var i = 0; i < Rate / 4; i++) down.Next(up.Next(random.Noise()));

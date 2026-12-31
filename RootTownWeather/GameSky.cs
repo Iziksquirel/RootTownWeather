@@ -53,19 +53,19 @@ public sealed record Camera
 
 /// <summary>
 /// Lets the game draw see-through triangles in a root town, with its own depth (dev/sky.asm). It is only put in when all the game code that
-/// it relies on looks exactly as in client 0.1.825a. The game's own data is not changed, and the drawing ends by itself when the addon stops.
+/// it relies on looks exactly as in client 0.1.825a of December 31, 2026. The game's own data is not changed, and the drawing ends by itself when the addon stops.
 /// </summary>
 internal sealed unsafe class GameSky : IDisposable
 {
     private const string NotesKey = "ChaosGate.RootTownWeather.4";      // a new number whenever the notes change
     private const int Town = 0, Seen = 4, Object = 8, Bright = 0x10, Live = 0x14, Hung = 0x18, Call = 0x20, Busy = 0x28, NotesSize = 0x40, RoomSize = 0xC0000, Rooms = 8, OwnAddresses = 3;
-    private const int TownNumber = 0x7C80, View = 0x7A08;
-    // Mac Anu: whether its Christmas version is up; its light bulbs (32 bytes each); the chests around the snowman (0x50 bytes each)
-    private const int Winter = 0x7C82, BulbsAt = 0x6EF0, GiftsAt = 0x6E88, Golden = 4;
+    private const int TownNumber = 0x7D08, View = 0x7A90;
+    // Mac Anu: whether its Christmas version is up; its light bulbs (32 bytes each); an event of the game: -1 if there is none, when the game last knew how far it is, and how far
+    private const int Winter = 0x7D0A, BulbsAt = 0x6F78, ShowAt = 0x6E60, KnownAt = 0x6EA8, SecondsAt = 0x6EC0;
     /// <summary>The most corners that fit: the game takes 8,190 in one list, and this uses three.</summary>
     public const int List = 8190, Most = 3 * List;
     // The table in dev/sky.asm: 0 = the notes, else a game address
-    private static readonly long[] Table = [0, 0x140C0EBC0, 0x141522958, 0x141522960, 0x140602980, SkyCode.Back, 0x140613CF0, SkyCode.ShineBack, 0x14027A0F0];
+    private static readonly long[] Table = [0, 0x140C30D30, 0x141545990, 0x141545998, 0x140614990, SkyCode.Back, 0x14062D850, SkyCode.ShineBack, 0x1404EE900];
 
     private const int Mark = 0x594B53;                                  // MARK in dev/sky.asm
 
@@ -176,39 +176,35 @@ internal sealed unsafe class GameSky : IDisposable
     private Action? _first;
     private Called? _called;                                              // kept here, as the game only has its address
 
-    /// <summary>The Christmas town's light bulbs, how many chests are around the snowman, and the golden one among them, as the game has put them up. Only right after Look; what makes no sense is left out.</summary>
-    public (List<Bulb> Bulbs, int Chests, Chest? Gold) Decorations(GameMemory mem)
+    /// <summary>How many seconds the game's own dark sky over Mac Anu has lasted, or null. Only right after Look.</summary>
+    public double? Show(GameMemory mem)
     {
-        var (bulbs, chests, gold) = (new List<Bulb>(), 0, (Chest?)null);
         var town = Volatile.Read(ref *(nint*)(_notes + Object));
-        byte[]? All(int at, int size, int most)
+        Span<byte> b = stackalloc byte[SecondsAt + 8 - KnownAt];
+        if (town == 0 || mem.ReadBytes(town + ShowAt, b[..8]) != 8 || BitConverter.ToInt64(b) == -1 || mem.ReadBytes(town + KnownAt, b) != b.Length) return null;
+        // the game counts from the PC's own counter, as Stopwatch does: whole seconds and billionths
+        var known = BitConverter.ToInt64(b) + BitConverter.ToUInt32(b[8..]) / 1e9;
+        var since = BitConverter.ToDouble(b[(SecondsAt - KnownAt)..]) + System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency - known;
+        return since is >= 0 and < Weather.Dims + Weather.ShowLasts + Weather.Dims ? since : null;
+    }
+
+    /// <summary>The Christmas town's light bulbs, as the game has put them up. Only right after Look; what makes no sense is left out.</summary>
+    public List<Bulb> Decorations(GameMemory mem)
+    {
+        var bulbs = new List<Bulb>();
+        var town = Volatile.Read(ref *(nint*)(_notes + Object));
+        Span<byte> head = stackalloc byte[16];
+        if (town == 0 || mem.ReadBytes(town + BulbsAt, head) != 16) return bulbs;
+        var (from, many) = (BitConverter.ToInt64(head), BitConverter.ToInt64(head[8..]));
+        if (from < 0x10000 || from % 4 != 0 || many is <= 0 or > 2000) return bulbs;
+        var b = new byte[many * 32];
+        if (mem.ReadBytes((nint)from, b) != b.Length) return bulbs;
+        for (var i = 0; i < b.Length; i += 32)
         {
-            Span<byte> head = stackalloc byte[16];
-            if (town == 0 || mem.ReadBytes(town + at, head) != 16) return null;
-            var (from, many) = (BitConverter.ToInt64(head), BitConverter.ToInt64(head[8..]));
-            if (from < 0x10000 || from % 4 != 0 || many <= 0 || many > most) return null;
-            var all = new byte[many * size];
-            return mem.ReadBytes((nint)from, all) == all.Length ? all : null;
+            var at = MemoryMarshal.Read<Vector3>(b.AsSpan(i));
+            if (float.IsFinite(at.LengthSquared()) && at.Length() is > 1 and < 20000 && b[i + 12] <= 1) bulbs.Add(new(at, b[i + 12] == 1));
         }
-        static Vector3 Row(Vector4 v) => new(v.X, v.Y, v.Z);
-        static Vector3? Place(ReadOnlySpan<byte> b)
-        {
-            var v = MemoryMarshal.Read<Vector3>(b);
-            return float.IsFinite(v.LengthSquared()) && v.Length() is > 1 and < 20000 ? v : null;
-        }
-        if (All(BulbsAt, 32, 2000) is { } b)
-            for (var i = 0; i < b.Length; i += 32)
-                if (Place(b.AsSpan(i)) is { } at && b[i + 12] <= 1) bulbs.Add(new(at, b[i + 12] == 1, BitConverter.ToInt32(b, i + 16) == 0));
-        if (All(GiftsAt, 0x50, 64) is { } g)
-            for (var i = 0; i < g.Length; i += 0x50)
-                if (Place(g.AsSpan(i + 0x40)) is { } at && Vector2.Distance(new(at.X, at.Y), new(-1, -5201)) < 1500)
-                {
-                    chests++;
-                    var turn = MemoryMarshal.Cast<byte, Vector4>(g.AsSpan(i + 0x10, 0x30));
-                    var (x, y, z) = (Row(turn[0]), Row(turn[1]), Row(turn[2]));
-                    if (BitConverter.ToInt64(g, i) == Golden && x.Length() is > 0.3f and < 6 && y.Length() is > 0.3f and < 6 && z.Length() is > 0.3f and < 6) gold = new(at, x, y, z);
-                }
-        return (bulbs, chests, gold);
+        return bulbs;
     }
 
     /// <summary>Hangs triangles in that town, the first ones behind. Bright: the sky is, so with Inkwell on none of them is to be a source of glow. Call it every frame; step: the one they are made for (Step now, or the next). It ends by itself ten of the game's pictures after the last call.</summary>

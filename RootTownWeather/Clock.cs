@@ -15,8 +15,6 @@ public readonly record struct Hour(float Night, float Gold, bool Evening, double
         var t = time - day * Whole;                                      // since the sun was up
         var (dusk, dawn) = ((float)Math.Clamp((t - Light) / Between, 0, 1), (float)Math.Clamp((t - 2 * Light - Between) / Between, 0, 1));
         static float Soft(float x) => x * x * (3 - 2 * x);
-        // New Year's days stay dark. They begin and end at the same time of a night, so there is nothing to change slowly
-        if (time >= Weather.NewYear * Weather.Turn && time < Weather.NewYearOver * Weather.Turn) return new(1, 0, t < 2 * Light, t, day);
         return new(Soft(dusk) - Soft(dawn), MathF.Sin(MathF.PI * (dusk < 1 ? dusk : dawn)), t < 2 * Light, t, day);
     }
 

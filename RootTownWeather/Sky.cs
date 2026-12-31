@@ -40,7 +40,7 @@ public sealed record Town(int Number, string Name, Vector2 Middle, float Wide, f
     /// <summary>How far they reach to each side of that, and how much higher than elsewhere they are, where houses hide the lower sky.</summary>
     public float FiresWide = 0.68f, FiresUp;
 
-    /// <summary>Mac Anu while its Christmas version is up: a winter sky, a snowman with chests around it, strings of lights (Christmas.cs).</summary>
+    /// <summary>Mac Anu while its Christmas version is up: a winter sky and strings of lights (Christmas.cs).</summary>
     public bool Festive;
     /// <summary>Lia Fail: always night, a giant glowing rock over the plaza (LiaFail.cs).</summary>
     public bool Relic;
@@ -156,20 +156,12 @@ public sealed partial class Sky
             for (var x = 0; x < VeilAcross; x++) Four(C(x, y), C(x + 1, y), C(x + 1, y + 1), C(x, y + 1));
     }
 
-    /// <summary>Only the hands on the clock tower, for the days on which the game itself makes Mac Anu's sky and night.</summary>
-    public void OnlyHands(Camera camera, double time, Air air)
-    {
-        Corners.Clear();
-        _lights = 0;
-        Bright = false;
-        Clock(camera, time, air);
-    }
-
     /// <summary>Draws the sky at a time.</summary>
     public void Draw(Town town, Camera camera, double time, Air air, bool signs, double? signSince = null)
     {
         Corners.Clear();
         _lights = 0;
+        _ownSky = air.OwnSky;
         Bright = (town.Cycle || town.Festive) && air.Hour.Night < 0.9f;     // the red of dusk is bright until then
         if (town.Canals) Clock(camera, time, air);                        // first, so that fog goes before it
         if (town.Canals) Lights(_ => PolesInWater(town, camera, time, air));

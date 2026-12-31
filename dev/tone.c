@@ -1,4 +1,4 @@
-// The time of day in a root town: runs inside the game (client 0.1.825a), in place of a few of its instructions. Built by build_tone.py into ../src/ToneCode.cs.
+// The time of day in a root town: runs inside the game (client 0.1.825a of Dec 31, 2026), in place of a few of its instructions. Built by build_tone.py into ../src/ToneCode.cs.
 // The game works out the colour of every corner anew for each picture. While On names a town, the corners of that town's own models get other
 // colours from here, made from the ones the game has just read; the game's own memory of the town is never changed. The first two places are behind the
 // ones of another addon's night around one spot, so the two can be in at once: the darker of the two colours counts.
@@ -142,9 +142,9 @@ __asm__(
 " movups xmm1,[rsp+0x50]\n movups xmm2,[rsp+0x60]\n movups xmm3,[rsp+0x70]\n movups xmm4,[rsp+0x80]\n"
 " mov rax,[rsp+0x20]\n mov rcx,[rsp+0x28]\n mov rdx,[rsp+0x30]\n mov r8,[rsp+0x38]\n mov r9,[rsp+0x40]\n mov r10,[rsp+0x48]\n mov r11,[rsp+0x90]\n"
 " add rsp,0xA0\n movss xmm0,dword ptr [rax+4]\n jmp [rip+colours_back]\n"
-// in place of cmp dword ptr [rdi+398h],1: whether the sun's glare is drawn
-"glare: push rax\n mov rax,[rip+notes]\n cmp dword ptr [rax+0x24],0\n pop rax\n jne 1f\n cmp dword ptr [rdi+0x398],1\n"
-"1: jmp [rip+glare_back]\n"
+// in place of mov [rdi+3A4h],eax, the last thing before the game looks whether the sun's glare is drawn: past it, if there is to be none
+"glare: mov dword ptr [rdi+0x3A4],eax\n push rax\n mov rax,[rip+notes]\n cmp dword ptr [rax+0x24],0\n pop rax\n jne 1f\n jmp [rip+glare_back]\n"
+"1: jmp [rip+no_glare]\n"
 // in place of lea rcx,[rbp+0ACh], where the colours after the light come together again; rax is in use
 "after_: sub rsp,0x30\n mov [rsp+0x20],rax\n mov rcx,[rip+notes]\n mov rdx,rbp\n call after\n mov rax,[rsp+0x20]\n add rsp,0x30\n lea rcx,[rbp+0xAC]\n jmp [rip+after_back]\n"
 // in place of movaps xmm7,[rsp+90h], where the light on a person is done; rax = that light, and the function's answer
@@ -160,6 +160,6 @@ __asm__(
 "3: cmp dword ptr [rax+128892],0\n jne 4f\n movzx eax,byte ptr [rsi+0x1BB]\n jmp [rip+same_back]\n"
 "4: mov r14,[rbp+0xD58]\n mov r13,[rbp+0xD10]\n jmp [rip+anew]\n"
 ".balign 8\n"
-"table: \nnotes: .quad 0\ncolours_back: .quad 0\nglare_back: .quad 0\nafter_back: .quad 0\nlight_back: .quad 0\nsame_back: .quad 0\nanew: .quad 0\n"
+"table: \nnotes: .quad 0\ncolours_back: .quad 0\nglare_back: .quad 0\nafter_back: .quad 0\nlight_back: .quad 0\nsame_back: .quad 0\nanew: .quad 0\nno_glare: .quad 0\n"
 ".text\n.att_syntax\n");
 _Static_assert(__builtin_offsetof(Notes,glare)==0x24,"glare"); _Static_assert(__builtin_offsetof(Notes,same)==SAME,"same");

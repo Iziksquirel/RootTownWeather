@@ -17,22 +17,17 @@ public static class Weather
     public const double Stretch = 5 * 60, Shown = 80;
     public const int Signs = 6;
 
-    /// <summary>The weather of a turn in a town. There is no fog in any town any more: its turns are clear, so everything else keeps its time. At New Year a blizzard is only snow, so that nothing hides the fireworks; from half an hour before, as one weather fades into the next.</summary>
+    /// <summary>The weather of a turn in a town. There is no fog in any town any more: its turns are clear, so everything else keeps its time.</summary>
     public static Look Of(Town town, long turn)
     {
         var look = Usual(town, turn);
-        if (look is Look.Fog or Look.CloudBank) return Look.Clear;
-        return look == Look.Blizzard && turn >= NewYear - 1 && turn < NewYearOver ? Look.Snow : look;
+        // the Mad Grass takes its time from the start of a turn on, so it doesn't come where a show is then
+        return look is Look.Fog or Look.CloudBank || look == Look.MadGrass && Show(turn) ? Look.Clear : look;
     }
 
     /// <summary>The weather of a turn in a town: how many of 20 turns each one has.</summary>
     private static Look Usual(Town town, long turn)
     {
-        if (town.Fires != null)
-        {
-            if (Show(turn)) return Look.Fireworks;
-            if (Show(turn + 1)) return Look.Clear;                         // so that no fog, rain or cloud is left when it begins
-        }
         if (town.Relic || town.Slum)                                       // always night there
         {
             var left = (int)(Mix(turn, 500) % 20);
@@ -56,7 +51,7 @@ public static class Weather
     /// <summary>The thunderstorm in the middle of a rain, in seconds since its turn began; null = it only rains, as in two of three. It always rains before it and after it.</summary>
     public static (double From, double To)? Storm(long turn)
     {
-        if (Of(Towns.DunLoireag, turn) != Look.Rain || Mix(turn, 106) % 3 != 0) return null;
+        if (Show(turn) || Of(Towns.DunLoireag, turn) != Look.Rain || Mix(turn, 106) % 3 != 0) return null;
         var from = 60 * (6 + 4 * Unit(Mix(turn, 107)));
         return (from, from + 60 * (9 + 5 * Unit(Mix(turn, 108))));
     }
@@ -64,30 +59,27 @@ public static class Weather
     /// <summary>One in ten of the turns at night has a big meteor shower, over all the towns at once. A night is eight whole turns.</summary>
     public static bool Big(long turn) => Mix(turn, 81) % 10 == 0;
 
-    /// <summary>New Year in the server's time (US Eastern, 5 hours behind UTC then): from midnight as January 1, 2027, begins to the end of January 3. All towns stay at night (Hour.At; Mac Anu by the game itself), none has fog, and the towns with Fires have a show every nine hours.</summary>
-    public static readonly long NewYear = (long)((new DateTime(2027, 1, 1, 5, 0, 0) - DateTime.UnixEpoch).TotalSeconds / Turn), NewYearOver = NewYear + (long)(3 * 86400 / Turn);
+    /// <summary>New Year in the server's time (US Eastern, 5 hours behind UTC then): the shows go from midnight as January 1, 2027, begins to the end of January 7, at the same times in all towns.</summary>
+    public static readonly long NewYear = (long)((new DateTime(2027, 1, 1, 5, 0, 0) - DateTime.UnixEpoch).TotalSeconds / Turn), NewYearOver = NewYear + (long)(7 * 86400 / Turn);
+    /// <summary>A show every three hours. The town goes dark, Dims seconds later the first shell goes up, ShowLasts later it is over, and in Dims seconds the town is as usual again, ten minutes in all.</summary>
+    public const double Every = 3 * 3600, Dims = 5, ShowLasts = 590;
 
-    /// <summary>During New Year's days the game itself makes Mac Anu dark and has fireworks there. So nothing is changed in that town then: no colours, sky, weather or lamps; only the clock tower keeps its hands and its bell.</summary>
-    public static bool LeftToTheGame(Town? town, double time) => town?.Number == Towns.MacAnu.Number && time >= NewYear * Turn && time < NewYearOver * Turn;
+    /// <summary>When the very first one goes up.</summary>
+    public static readonly double FirstShell = NewYear * Turn + Dims;
 
-    /// <summary>Whether a turn is a show: the first of every nine hours, so that the first one begins with the year, and the very last turn, so that its finale ends with the third day. Nine in all, at the same time in all towns.</summary>
-    public static bool Show(long turn) => turn >= NewYear && turn < NewYearOver && ((turn - NewYear) % (long)(Hour.Whole / Turn) == 0 || turn == NewYearOver - 1);
+    /// <summary>How dark the game itself has made Mac Anu's sky after so many seconds.</summary>
+    public static float Dimmed(double since) { var part = (float)Math.Clamp(Math.Min(since, Dims + ShowLasts + Dims - since) / Dims, 0, 1); return part * part * (3 - 2 * part); }
 
-    /// <summary>When the fireworks that go on in a turn are over: at the end of the last turn in a row that has them.</summary>
-    public static double ShowEnds(Town town, long turn) { while (Of(town, turn) == Look.Fireworks) turn++; return turn * Turn; }
+    /// <summary>Whether a turn begins with a show.</summary>
+    public static bool Show(long turn) => turn >= NewYear && turn < NewYearOver && (turn - NewYear) % (long)(Every / Turn) == 0;
 
     /// <summary>The start and the end of each show that isn't over yet, one after the other.</summary>
     public static double[] Shows(Town town, double time)
     {
         var all = new List<double>();
-        for (var turn = Math.Max(NewYear, (long)Math.Floor(time / Turn)); turn < NewYearOver; turn++)
-        {
-            if (Of(town, turn) != Look.Fireworks) continue;
-            var end = ShowEnds(town, turn);
-            while (Of(town, turn - 1) == Look.Fireworks) turn--;
-            all.AddRange([turn * Turn, end]);
-            turn = (long)(end / Turn);
-        }
+        if (town.Fires != null)
+            for (var turn = Math.Max(NewYear, (long)Math.Floor(time / Turn)); turn < NewYearOver; turn++)
+                if (Show(turn) && turn * Turn + Dims + ShowLasts > time) all.AddRange([turn * Turn, turn * Turn + Dims + ShowLasts]);
         return [.. all];
     }
 
@@ -99,6 +91,12 @@ public static class Weather
     {
         var turn = (long)Math.Floor(time / Turn);
         var since = time - turn * Turn;
+        // A show takes the first minutes of its turn: the town goes dark, and after it all is as it would have been
+        if (town.Fires != null && Show(turn))
+        {
+            var before = Of(town, turn - 1) is var b && b == Look.MadGrass ? Look.Clear : b;
+            return since < Dims + ShowLasts ? (turn, Look.Fireworks, before, Soft(since * Change / Dims)) : (turn, Of(town, turn), Look.Fireworks, Soft((since - Dims - ShowLasts) * Change / Dims));
+        }
         if (town.Relic && Lia.Storm(turn) is var (first, last) && since >= first) return since < last ? (turn, Look.Storm, Look.Rain, Soft(since - first)) : (turn, Look.Rain, Look.Storm, Soft(since - last));
         // the Mad Grass doesn't take a whole turn: after the last of them it is clear
         if (town.Slum && Of(town, turn) == Look.MadGrass && since >= Slum.GrassLasts) return (turn, Look.Clear, Look.MadGrass, Soft(since - Slum.GrassLasts));

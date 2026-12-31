@@ -7,7 +7,7 @@ namespace RootTownWeather;
 public sealed class Far : IDisposable
 {
     /// <summary>Reached when something is too far away: the game looks here whether it has a limit at all (0 = none), and goes on 34 bytes later if not.</summary>
-    public const long Site = 0x14102B690;
+    public const long Site = 0x14106EA20;
     private const string Signature = "F7 C1 00 00 80 7F 0F 95 C0 85 C9 0F 98 C2 F7 C1 FF FF FF 7F 0F 85 75 FD FF FF 20 C2 0F 85 6D FD FF FF 48 8B 4F 08 48 8B 45 D0 48 8B 90 B8 02 00 00 48 39 D1 0F 83 BA 00 00 00 48 8B 90 B0 02 00 00 4C 69 C1 38 01 00 00";
     private CodePatch? _patch;
     private bool _tried;

@@ -1,5 +1,5 @@
 ; Root Town - Weather and Time: lets a root town draw the addon's own see-through triangles in its world (stars, moon, meteors, constellations, fog).
-; Assembled by build.py into src/SkyCode.cs. All game addresses are for client 0.1.825a. What is drawn is decided by the plugin (src/Sky.cs).
+; Assembled by build.py into src/SkyCode.cs. All game addresses are for client 0.1.825a of Dec 31, 2026. What is drawn is decided by the plugin (src/Sky.cs).
 bits 64
 default rel
 ; --- the notes, shared with the plugin (src/GameSky.cs) ---
@@ -14,7 +14,7 @@ N_BUSY  equ 0x28                        ; not 0 while that is running
 ; A corner (20h bytes): x, y, z in the world as of that step, colour (red, green, blue, alpha; alpha 80h covers all), and how far it has moved since the step before (x, y, z, 0).
         dd sky, table - $$, shine       ; offsets for the plugin
         align 16
-; In the middle of what a root town draws: r8 = the town, rbp = the game's frame, its drawing list at +670h, its view x projection at [+F88h].
+; In the middle of what a root town draws: r8 = the town, rbp = the game's frame, its drawing list at +670h, its view x projection at [+F70h].
 ; Not at the end of the same function, so that another addon can hang something there.
 MARK    equ 0x594B53                    ; "SKY"
 W       equ 0x20
@@ -37,7 +37,7 @@ sky:    push rax
         mov rbx, [notes]
         mov [rbx+N_OBJECT], r8
         inc dword [rbx+N_SEEN]
-        movzx eax, word [r8+0x7C80]     ; which town it is
+        movzx eax, word [r8+0x7D08]     ; which town it is
         test eax, eax
         jz .no
         cmp qword [rbx+N_CALL], 0
@@ -56,7 +56,7 @@ sky:    push rax
         mov rbx, [notes]
 .free:  lock dec dword [rbx+N_BUSY]
         mov r8, [rsp+0xA0]              ; the town, as pushed above
-        movzx eax, word [r8+0x7C80]
+        movzx eax, word [r8+0x7D08]
 .have:  cmp eax, [rbx+N_TOWN]
         jne .no
         lea rcx, [rbp+0x670]
@@ -76,7 +76,7 @@ sky:    push rax
         pop rdx
         pop rcx
         pop rax
-        cmp qword [r8+0x6F00], -1       ; what was here
+        cmp qword [r8+0x6F88], -1       ; what was here
         jmp [town_back]
 hang:   mov rax, [notes]
         cmp dword [rax+N_LIVE], 0
@@ -116,7 +116,7 @@ hang:   mov rax, [notes]
         jz .next
         mov rcx, rdi
         mov rdx, r13
-        mov r9, [rbp+0xF88]             ; the town's view x projection
+        mov r9, [rbp+0xF70]             ; the town's view x projection
         movss xmm3, [rsp+0x50]
         call place
         mov qword [rdi+0x18], -1        ; no texture
