@@ -12,8 +12,8 @@ internal sealed class MapClock : IDisposable
 {
     // The menus' object: in a field or dungeon at +80h, in a town the town's object itself
     private const int Field = 0x80, Kind = 0x70, Place = 0x78, Room = 0x748, RoomKind = 0x749;
-    private const int Fade = 0x502C, Size = 0x5190, Menu = 0x51BA, List = 0x51A4, Wide = 0x5379, Hidden = 0x53B0;
-    private const int From = Fade, Length = Hidden + 4 - From;
+    private const int Fade = 0x502C, Size = 0x5190, Menu = 0x51BA, List = 0x51A4, Wide = 0x5379, Hidden = 0x53B0, HiddenField = 0x53B4, HiddenDungeon = 0x53B8;
+    private const int From = Fade, Length = HiddenDungeon + 4 - From;
     // The map on the menus' canvas of 512 x 448: 340 to 500 and 32.67 to 219.33, all made smaller towards the upper right corner
     private const float Middle = 420, Under = 219.33f, Gap = 8, ListAt = 227.33f, ListRow = 16;
 
@@ -50,15 +50,20 @@ internal sealed class MapClock : IDisposable
         _rows = 0;
         if ((Of<byte>(List) & 1) != 0) for (var i = 0; i < 10; i++) if (Of<ushort>(List + 2 + 2 * i) != 0) _rows++;
         _town = town != 0;
-        _odd = town == 0 && IsOdd(mem, field);
-        // Menus would lie under it, so it goes while one is open. And it goes with the map when the player hides that (right stick, or the map's key)
-        _shown = Math.Clamp(_shown + (Of<int>(Hidden) == 1 || Of<ushort>(Menu) is 1 or 2 ? -step : step), 0, 1);
+        long kind = 0;
+        if (town == 0) mem.Read(field + Kind, out kind);
+        _odd = town == 0 && IsOdd(mem, field, kind);
+        // The right stick (or the map's key) turns the map off and on, and each kind of place has its own count for that; a field has two maps before it is off.
+        // With Area Map it brings up that one's big map instead, so there is always a map for the clock to go with
+        var off = town != 0 ? Of<int>(Hidden) == 1 : kind == 1 ? Of<int>(HiddenDungeon) == 1 : Of<int>(HiddenField) == 2;
+        if (off && Other is { Big: true }) off = false;
+        // Menus would lie under it, so it goes while one is open. And it goes with the map when the player hides that
+        _shown = Math.Clamp(_shown + (off || Of<ushort>(Menu) is 1 or 2 ? -step : step), 0, 1);
     }
 
     /// <summary>A boss's room, or the Lost Ground (Hidden Forbidden Holy Ground).</summary>
-    private static bool IsOdd(GameMemory mem, nint field)
+    private static bool IsOdd(GameMemory mem, nint field, long kind)
     {
-        if (!mem.Read<long>(field + Kind, out var kind)) return false;
         if (kind == 2) return true;                                       // 0 a field, 1 a dungeon, 2 the Holy Ground
         Span<byte> room = stackalloc byte[2];
         return kind == 1 && mem.Read<nint>(field + Place, out var place) && place > 0x10000 && mem.ReadBytes(place + Room, room) == 2

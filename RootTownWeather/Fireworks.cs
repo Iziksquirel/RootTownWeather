@@ -2,8 +2,8 @@ using System.Numerics;
 
 namespace RootTownWeather;
 
-/// <summary>One shell: when it bursts, where in the sky, which sign it becomes (-1 = none, only a round burst), how big it is (0 to 1), and a number of its own. Many = one of so many at once that it has fewer sparks.</summary>
-public readonly record struct Shell(double Bursts, Vector3 Way, int Sign, float Big, ulong Seed, bool Many = false);
+/// <summary>One shell: when it bursts, where in the sky, which sign it becomes (-1 = none, only a round burst), how big it is (0 to 1), and a number of its own. Many = one of so many at once that it has fewer sparks. Year = one of the New Year's.</summary>
+public readonly record struct Shell(double Bursts, Vector3 Way, int Sign, float Big, ulong Seed, bool Many = false, bool Year = false);
 
 /// <summary>New Year's fireworks over the towns that have a side for them, Town.Fires: shells of all sizes that rise from the horizon and burst into the six element signs, the heart and the body of the STATUS page, the
 /// signs of the four root towns, and a Grunty's head. Each show ends with a finale. Their sound is in Crackle.cs, and Berth.cs keeps the airships out of their way.</summary>
@@ -38,8 +38,8 @@ public sealed partial class Sky
     // Where they are, seen from the town's middle: a = from right to left, u = from low to high, both 0 to 1. In Carmina that part of the sky is open from the gate and the whole southern square, and at the end of the main street
     private static Vector3 Over(Town town, float a, float u)
     {
-        var (sin, cos) = MathF.SinCos(town.Fires!.Value + 0.68f * (2 * a - 1));
-        var (high, flat) = MathF.SinCos(0.27f + 0.40f * u);
+        var (sin, cos) = MathF.SinCos(town.Fires!.Value + town.FiresWide * (2 * a - 1));
+        var (high, flat) = MathF.SinCos(0.27f + 0.40f * u + town.FiresUp);
         return new(cos * flat, sin * flat, high);
     }
 
@@ -68,13 +68,14 @@ public sealed partial class Sky
     /// <summary>The shells that burst between two moments, by the clock alone. Each place in the sky has one after the other.</summary>
     public static IEnumerable<Shell> Shells(Town town, Air air, double from, double to)
     {
+        if (town.Slum && air.Much(Look.SquareFireworks) > 0.3f) foreach (var shell in Slum.Shells(air, from, to)) yield return shell;
         if (town.Fires == null || air.Now != Look.Fireworks && air.Was != Look.Fireworks) yield break;
         var midnight = Weather.NewYear * Weather.Turn;
         if (!air.Again && from < midnight + Volley && to > midnight)
             for (var k = 0; k < 8; k++)
             {
                 var bursts = midnight + Rise + 0.35 * k;
-                if (bursts >= from && bursts < to) yield return new(bursts, Over(town, (k * 3 % 8 + 0.5f) / 8, k * 3 % 2 == 0 ? 0.15f : 0.78f), k, 0.85f, Weather.Mix(k, 508), true);
+                if (bursts >= from && bursts < to) yield return new(bursts, Over(town, (k * 3 % 8 + 0.5f) / 8, k * 3 % 2 == 0 ? 0.15f : 0.78f), k, 0.85f, Weather.Mix(k, 508), true, true);
             }
         for (var end = air.Again ? Math.Ceiling(from / FinaleEvery) * FinaleEvery : air.End; end - FinaleLasts < to; end += FinaleEvery)
         {
@@ -82,7 +83,7 @@ public sealed partial class Sky
             {
                 var cue = Finale.Value[k];
                 var bursts = end - cue.Before;
-                if (bursts >= from && bursts < to) yield return new(bursts, Over(town, cue.A, cue.U), cue.Sign, cue.Big, Weather.Mix((long)end + k, 509), true);
+                if (bursts >= from && bursts < to) yield return new(bursts, Over(town, cue.A, cue.U), cue.Sign, cue.Big, Weather.Mix((long)end + k, 509), true, true);
             }
             if (!air.Again) break;
         }
@@ -97,7 +98,7 @@ public sealed partial class Sky
                 var bursts = first + count * every + Rise + (every - Rise - Burn) * U(1) * 0.6f;
                 if (bursts < from || bursts >= to || U(0) >= 0.90f * air.LetOff(bursts - Rise)) continue;     // the sky rests now and then
                 var way = Over(town, (place / 2 + 0.5f) / 4 + 0.16f * (U(2) - 0.5f), 0.14f + 0.70f * (place % 2) + 0.26f * (U(3) - 0.5f));
-                yield return new(bursts, way, (int)(U(6) * Shapes.Length) % Shapes.Length, MathF.Pow(U(5), 1.4f), Weather.Mix(count * Places + place, 507));
+                yield return new(bursts, way, (int)(U(6) * Shapes.Length) % Shapes.Length, MathF.Pow(U(5), 1.4f), Weather.Mix(count * Places + place, 507), Year: true);
             }
         }
     }

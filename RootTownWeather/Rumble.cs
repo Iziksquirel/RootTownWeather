@@ -4,9 +4,10 @@ namespace RootTownWeather;
 internal sealed class Rumble() : Speaker("thunder")
 {
     protected override long Samples => long.MaxValue;
-    protected override void Fill(long at, Span<short> into, Ear from, Ear to) => Roll.Fill(at, into, from, to);
+    protected override void Fill(long at, Span<short> into, Ear from, Ear to) => Roll.Fill(at, into, from, to, _strikes);
+    private volatile Func<double, double, IEnumerable<(double At, float Far, ulong Seed, System.Numerics.Vector3 Place)>> _strikes = Sky.Strikes;
     /// <summary>time = the clock that the lightning goes by; loud = 0 to 1.</summary>
-    public void Hear(double time, Camera camera, float loud) => Go(time, new(camera, loud));
+    public void Hear(double time, Camera camera, float loud, Func<double, double, IEnumerable<(double At, float Far, ulong Seed, System.Numerics.Vector3 Place)>>? strikes = null) { _strikes = strikes ?? Sky.Strikes; Go(time, new(camera, loud)); }
 }
 
 /// <summary>The sound itself, made from noise.</summary>
@@ -46,11 +47,11 @@ public static class Roll
     }
 
     /// <summary>The samples from number at on (at / Rate = the lightning's clock), left and right in turn.</summary>
-    public static void Fill(long at, Span<short> into, Ear from, Ear to)
+    public static void Fill(long at, Span<short> into, Ear from, Ear to, Func<double, double, IEnumerable<(double At, float Far, ulong Seed, System.Numerics.Vector3 Place)>>? strikes = null)
     {
         var many = into.Length / 2;
         var (now, sum) = ((double)at / Rate, new float[into.Length]);
-        foreach (var (flash, far, seed, place) in Sky.Strikes(now - Lasts - Latest, now + (double)many / Rate))
+        foreach (var (flash, far, seed, place) in (strikes ?? Sky.Strikes)(now - Lasts - Latest, now + (double)many / Rate))
         {
             var start = (long)((flash + Soonest + (Latest - Soonest) * far) * Rate);
             var one = All.Value[Math.Min(2, (int)(far * 3)) * 2 + (int)(seed % 2)];

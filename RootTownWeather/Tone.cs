@@ -33,13 +33,13 @@ public struct Shade
 /// </summary>
 internal sealed unsafe class Tone : IDisposable
 {
-    private const string NotesKey = "ChaosGate.RootTownWeather.Tone6";  // a new number whenever Notes in dev/tone.c changes
+    private const string NotesKey = "ChaosGate.RootTownWeather.Tone7";  // a new number whenever Notes in dev/tone.c changes
     /// <summary>Another addon can let night fall around one spot. Its notes start with how dark it is there, and their address stands under a key that ends like this.</summary>
     private const string SpotKey = ".Night1";
     private static string? _spot;
     private static long _spotAt = long.MinValue / 2;
     private const int On = 0, Version = 8, SeenAt = 12, Room = 0x10, Mixed = 0x18, Many = 0x20, Glare = 0x24, All = 0x28, SunLight = 0x38, SunIs = 0x48, Tint = 0x58, Sky = Tint + 256, Glow = Sky + 128, Made = Glow + 48 * 32, Known = Made + 4 * Entries;
-    private const int Entries = 640, Follow = Known + 40 * Entries + 96 * 1024, NotesSize = Follow + 400 + 64;
+    private const int Entries = 640, Follow = Known + 40 * Entries + 96 * 1024, Same = Follow + 400, Again = Same + 24, NotesSize = Same + 64;
 
     private readonly CodePatch?[] _patches = new CodePatch?[ToneCode.Sites.Length];
     private byte* _notes;
@@ -102,6 +102,7 @@ internal sealed unsafe class Tone : IDisposable
         var block = (byte[])ToneCode.Code.Clone();
         var table = BinaryPrimitives.ReadInt32LittleEndian(block.AsSpan(4 * ToneCode.Sites.Length));
         BinaryPrimitives.WriteInt64LittleEndian(block.AsSpan(table), (nint)_notes);
+        BinaryPrimitives.WriteInt64LittleEndian(block.AsSpan(table + 8 + 8 * ToneCode.Sites.Length), Real(ToneCode.Anew));
         for (var i = 0; i < ToneCode.Sites.Length; i++) BinaryPrimitives.WriteInt64LittleEndian(block.AsSpan(table + 8 + 8 * i), Real(ToneCode.Sites[i].Back));
         var cave = mem.WriteCodeCave("roottownweather-tone", block.Length, _ => block);
         if (cave == 0) return "no room for the code";
@@ -115,6 +116,15 @@ internal sealed unsafe class Tone : IDisposable
         }
         return "added";
     }
+
+    /// <summary>Has the game make the next pictures of the town anew. While the view stands still it would only show the last one's corners again, and nothing here would hear of it.</summary>
+    public void Afresh(double time)
+    {
+        if (!Works || time - _afresh is >= 0 and < 0.1) return;
+        _afresh = time;
+        Volatile.Write(ref *(uint*)(_notes + Again), Volatile.Read(ref *(uint*)(_notes + Again)) + 1);
+    }
+    private double _afresh = double.NegativeInfinity;
 
     /// <summary>Gives the town these colours from its next picture on.</summary>
     public void Set(Town town, in Shade s)
@@ -180,6 +190,7 @@ internal sealed unsafe class Tone : IDisposable
         var (still, moved) = (Volatile.Read(ref *(uint*)(_notes + Follow)), Volatile.Read(ref *(uint*)(_notes + Follow + 4)));
         if (still != _still) (_still, _stillAt) = (still, time);
         if (moved != _moved) (_fresh, _moved, _movedAt) = ((int)Math.Min(4, unchecked(moved - _moved)), moved, time);
+        if (time - _stillAt > 0.05 || time - _movedAt > 0.05) Afresh(time);
         if (!(time - _stillAt < 0.2 && time - _movedAt < 0.2)) return;
         for (var i = 1; i <= _fresh; i++)                               // the last first; two pictures in between would show the same thing twice
             if (Spot(new((float*)(_notes + Follow + 16), 16), new((float*)(_notes + Follow + 80 + 80 * ((_moved - i) & 3) + 16), 16), spot) is { } at && !to.Exists(o => Vector3.Distance(o, at) < 200)) to.Add(at);

@@ -1,7 +1,9 @@
 namespace RootTownWeather;
 
 /// <summary>What the sky can do. Aurora, Rainbow, DiamondDust and Finale (of the fireworks) are not weather of their own: they are worked out on top of it.</summary>
-public enum Look { Clear, Meteors, Fog, HugeMoon, RedMoon, Rain, Snow, CloudBank, Storm, Aurora, Rainbow, BigShower, Blizzard, DiamondDust, Wind, Sunbeams, Fireflies, BlueFireflies, BlueMoon, DoubleRainbow, NightClouds, Fireworks, Finale }
+public enum Look { Clear, Meteors, Fog, HugeMoon, RedMoon, Rain, Snow, CloudBank, Storm, Aurora, Rainbow, BigShower, Blizzard, DiamondDust, Wind, Sunbeams, Fireflies, BlueFireflies, BlueMoon, DoubleRainbow, NightClouds, Fireworks, Finale
+    , EmberWind, StarRain, GoddessLight, CannonEcho, CodeRain, DeletedData, SquareFireworks, BorrowedSky, Unfinished, MadGrass
+}
 
 /// <summary>
 /// What the sky does at a moment, worked out from the world's clock alone. So everyone with the addon sees the same at the same time, and
@@ -29,6 +31,11 @@ public static class Weather
         {
             if (Show(turn)) return Look.Fireworks;
             if (Show(turn + 1)) return Look.Clear;                         // so that no fog, rain or cloud is left when it begins
+        }
+        if (town.Relic || town.Slum)                                       // always night there
+        {
+            var left = (int)(Mix(turn, 500) % 20);
+            foreach (var (own, many) in town.Turns!) if ((left -= many) < 0) return own;
         }
         if (!town.Festive && Big(turn) && (town.Turns == null || Hour.At((turn + 0.5) * Turn).Night > 0.99f)) return Look.BigShower;
         if (town.Turns == null) return Of(turn);
@@ -91,6 +98,10 @@ public static class Weather
     {
         var turn = (long)Math.Floor(time / Turn);
         var since = time - turn * Turn;
+        if (town.Relic && Lia.Storm(turn) is var (first, last) && since >= first) return since < last ? (turn, Look.Storm, Look.Rain, Soft(since - first)) : (turn, Look.Rain, Look.Storm, Soft(since - last));
+        // the Mad Grass doesn't take a whole turn: after the last of them it is clear
+        if (town.Slum && Of(town, turn) == Look.MadGrass && since >= Slum.GrassLasts) return (turn, Look.Clear, Look.MadGrass, Soft(since - Slum.GrassLasts));
+        if (town.Slum && Of(town, turn - 1) == Look.MadGrass) return (turn, Of(town, turn), Look.Clear, Soft(since));
         if ((Over(town) || Under(town)) && Storm(turn) is var (from, to) && since >= from) return since < to ? (turn, Look.Storm, Look.Rain, Soft(since - from)) : (turn, Look.Rain, Look.Storm, Soft(since - to));
         return (turn, Of(town, turn), Of(town, turn - 1), Soft(since));
     }

@@ -98,6 +98,6 @@ public static class Towns
     // Only the inside: the walls outside stay as dark as the night
     private static Lamp Shop(float r, float g, float b) => new(new(0, 0, 220), 900, new Vector3(r, g, b) * 1.8f, 232);
 
-    public static readonly Town[] All = [Carmina, DunLoireag, FortOuph, MacAnu];
+    public static readonly Town[] All = [Carmina, DunLoireag, FortOuph, MacAnu, Lia.Town, Slum.Town];
     public static Town? Of(int number, bool festive = false) => festive && number == MacAnu.Number ? MacAnuAtChristmas : Array.Find(All, t => t.Number == number);
 }

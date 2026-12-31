@@ -37,9 +37,15 @@ public sealed record Town(int Number, string Name, Vector2 Middle, float Wide, f
     public bool Canals;
     /// <summary>Where New Year's fireworks are, seen from the town's middle: the direction of the middle of them (Fireworks.cs). Null = the town has none.</summary>
     public float? Fires;
+    /// <summary>How far they reach to each side of that, and how much higher than elsewhere they are, where houses hide the lower sky.</summary>
+    public float FiresWide = 0.68f, FiresUp;
 
     /// <summary>Mac Anu while its Christmas version is up: a winter sky, a snowman with chests around it, strings of lights (Christmas.cs).</summary>
     public bool Festive;
+    /// <summary>Lia Fail: always night, a giant glowing rock over the plaza (LiaFail.cs).</summary>
+    public bool Relic;
+    /// <summary>Net Slum: always night, in the middle of an empty sky (NetSlum.cs).</summary>
+    public bool Slum;
     /// <summary>The spot on the ground over which the Chaos Gate hangs.</summary>
     public Vector3 Gate;
     /// <summary>What the settings and the weather's dice know the town by: the Christmas town has its own.</summary>
@@ -48,6 +54,7 @@ public sealed record Town(int Number, string Name, Vector2 Middle, float Wide, f
     /// <summary>Whether a look is one of this town's.</summary>
     public bool Can(Look look) => look switch
     {
+        _ when Relic || Slum => Relic && look == Look.Storm || Fires != null && look is Look.Fireworks or Look.Finale || Array.Exists(Turns!, t => t.Look == look),
         Look.BigShower => !Festive,
         Look.Fireworks or Look.Finale => Fires != null,
         Look.Fireflies or Look.BlueFireflies => Weather.Under(this),
@@ -161,6 +168,7 @@ public sealed partial class Sky
         Bright = (town.Cycle || town.Festive) && air.Hour.Night < 0.9f;     // the red of dusk is bright until then
         if (town.Canals) Clock(camera, time, air);                        // first, so that fog goes before it
         if (town.Canals) Lights(_ => PolesInWater(town, camera, time, air));
+        if (town.Relic) Relic(town, camera, time, air); else if (town.Slum) SlumSky(town, camera, time, air); else
         if (town.Festive) Christmas(town, camera, time, air);
         else if (town.Cycle)
         {
@@ -472,7 +480,7 @@ public sealed partial class Sky
         }
     }
 
-    private void Streak(Town town, Camera camera, Vector3 from, Vector3 run, float t, float step, float strength, bool fire, Vector3? tint = null)
+    private void Streak(Town town, Camera camera, Vector3 from, Vector3 run, float t, float step, float strength, bool fire, Vector3? tint = null, float broad = 1)
     {
         const int steps = 6;
         var light = strength * MathF.Min(1, MathF.Min(t / 0.15f, (1 - t) / 0.45f));
@@ -487,7 +495,7 @@ public sealed partial class Sky
             Vector3 On(float v)
             {
                 var way = Way(v);
-                return camera.Eye + (way + side * (wide * (fire ? 2.4f : 1) * (0.0004f + 0.0022f * k))) * (town.Behind(way, 0.90f) * town.ToSky(camera.Eye, way));
+                return camera.Eye + (way + side * (wide * (fire ? 2.4f : broad) * (0.0004f + 0.0022f * k))) * (town.Behind(way, 0.90f) * town.ToSky(camera.Eye, way));
             }
             var (at, was) = (On(tail + (head - tail) * k), On(MathF.Max(0, tail - step) + (head - step - MathF.Max(0, tail - step)) * k));
             return At(at, Vector3.Lerp(cold, hot, k * k), light * k * k) with { DX = at.X - was.X, DY = at.Y - was.Y, DZ = at.Z - was.Z };

@@ -16,6 +16,8 @@ public sealed class Air
     public double End = double.PositiveInfinity;
     /// <summary>Only the finale, again and again.</summary>
     public bool Again;
+    /// <summary>When the Mad Grass began, for Net Slum.</summary>
+    public double Began;
     public float Aurora, Rainbow, DiamondDust;
     /// <summary>How dark it is around the player: the night of the town, or the one that another addon lets fall around a spot in Dun Loireag.</summary>
     public float Dark;
@@ -44,6 +46,7 @@ public sealed class Air
         var shown = only is { } one && town.Can(one) ? only : null;
         if (shown is { } keep) (air.Now, air.Was, air.Part) = keep is Look.Aurora or Look.Rainbow or Look.DoubleRainbow or Look.DiamondDust ? (Look.Clear, Look.Clear, 1) : keep == Look.Finale ? (Look.Fireworks, Look.Fireworks, 1) : (keep, keep, 1);
         air.Again = shown == Look.Finale;
+        air.Began = shown == null ? air.Turn * Weather.Turn : Slum.Picked + Math.Floor((time - Slum.Picked) / Slum.GrassAgain) * Slum.GrassAgain;   // picked by hand it starts then, and over again
         if (shown == null && air.Now == Look.Fireworks) air.End = Weather.ShowEnds(town, air.Turn);
         else if (shown == null && air.Was == Look.Fireworks) air.End = air.Turn * Weather.Turn;
         if (!town.Cycle) return air;

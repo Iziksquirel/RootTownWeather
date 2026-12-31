@@ -149,7 +149,7 @@ public sealed class Plugin : IChaosPlugin
         {
             if (_clock.Install(_ctx.Memory) is { } said) _ctx.Log.Info($"the clock in fields and dungeons: {said}");
             if (_broken) _game.Look(_ctx.Memory, _ctx.Game.Time);         // else it was just asked
-            if (ClockAt == null && _config.Clock) _clock.Other?.Look(_ctx.Game.Time);
+            if (_config.Clock) _clock.Other?.Look(_ctx.Game.Time);
             // written down once it is let go, not at every step of the way
             if (_clockMoved is { } since && !(_ctx.Game.Time - since is >= 0 and < 0.5)) { _clockMoved = null; Save(); }
             _clock.Update(_ctx.Memory, _game.Here(_ctx.Game.Time), _ctx.Game.Time, _config.Clock);
@@ -259,6 +259,7 @@ public sealed class Plugin : IChaosPlugin
                 else if (festive != Winter) { _config.Winter = festive; Save(); }
             }
             _here = camera != null ? Towns.Of(number, festive) : null;
+            if (_here is { Slum: true }) { if (Slum.Picked == 0) Slum.Picked = Now; Grass.Ask(Path.GetDirectoryName(Environment.ProcessPath)); }
             var left = Weather.LeftToTheGame(_here, Now);
             var town = _config.On && !left ? _here : null;
             if (_far.Keep(_ctx.Memory, town != null) is { } far && _farSaid.Add(far)) _ctx.Log.Info($"banners and the like in the root towns: {far}");
@@ -288,6 +289,7 @@ public sealed class Plugin : IChaosPlugin
                 // Only when the game draws the town as this addon knows it, and not a version of it for some event
                 var seen = _tone.Seen;
                 if (seen != _seen) (_seen, _seenAt) = (seen, _ctx.Game.Time);
+                if (_ctx.Game.Time - _seenAt is > 0.08 and < 0.3) _tone.Afresh(_ctx.Game.Time);      // it may just show the last picture's parts again
                 if (_ctx.Game.Time - _seenAt > 0.25) { _strange.Add(town.Key); _game.TakeDown(); return; }
                 _strange.Remove(town.Key);
             }
@@ -297,8 +299,14 @@ public sealed class Plugin : IChaosPlugin
                 if (_berth.Keep(_ctx.Memory, Berth.Wanted(_shows, time)) is { } ship) _ctx.Log.Info($"Carmina's airship: {ship}");
             }
             if (town.Canals) _bell.Hear(Hour.At(time), camera!);
-            if (air.Much(Look.Storm) is > 0 and var storm) _rumble.Hear(time, camera!, storm * (air.Under ? 1 : 0.6f));
-            if (air.Now == Look.Fireworks || air.Was == Look.Fireworks && air.Part < 1) _crackle.Hear(town, air, time, camera!, FireworksVolumes[FireworksVolume].Much);
+            if (town.Relic) { if (air.Much(Look.Storm) is > 0 and var over) _rumble.Hear(time, camera!, over, Lia.Strikes); }
+            else if (town.Slum)
+            {
+                if (air.Much(Look.Storm) is > 0 and var near) _rumble.Hear(time, camera!, 0.8f * near, Slum.Strikes);
+                if (Grass.Said is { } read && _farSaid.Add(read)) _ctx.Log.Info($"the Mad Grass: {read}");
+            }
+            else if (air.Much(Look.Storm) is > 0 and var storm) _rumble.Hear(time, camera!, storm * (air.Under ? 1 : 0.6f));
+            if (air.Now == Look.Fireworks || air.Was == Look.Fireworks && air.Part < 1 || air.Much(Look.SquareFireworks) > 0.3f) _crackle.Hear(town, air, time, camera!, FireworksVolumes[FireworksVolume].Much);
             if (town.Festive && !(_ctx.Game.Time - _decoratedAt is >= 0 and var ago && ago < (_ctx.Game.Time - _enteredAt < 3 ? 0.1 : 1)))
             {
                 // read once a second, more often at first, as the game puts them up a moment after the town

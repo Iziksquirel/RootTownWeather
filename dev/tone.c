@@ -9,6 +9,7 @@
 typedef unsigned char u8; typedef unsigned short u16; typedef unsigned int u32; typedef unsigned long long u64; typedef short i16;
 #define ENTRIES 640
 #define LAMPS 1024
+#define SAME 128872                                                          // where Notes.same is, for the code at the end
 #define ROOM 912612                                                       // bytes of room and of mixed (ToneCode.RoomSize; build_tone.py checks it)
 #define PUT (*(u8**)(frame+0x440))                                      // 8 bytes of the frame that the game leaves alone: the colours to come after the light, 0 = none
 #define LIGHT (*(float**)(frame+0x4F0))
@@ -29,6 +30,7 @@ typedef struct {                                                        // share
     Known known[ENTRIES];
     Lamp lamps[LAMPS];
     Follow follow[5];                                                   // the first: a part that stands still (Known.kind has 512; all = how many of the others so far); then the last four drawn of what moves (1024): the airship, the gondolas. 2048: no other colours, only this
+    struct { u64 picture, who; u32 made, left; volatile u32 again, none; } same;   // which picture it is, for what the last ones were made, how many are still to be made anew; the plugin raises again
 } Notes;
 typedef struct { u64 cap; void* at; u64 count; } Vec;
 typedef struct { Vec corners, normals, flags, colours, uv; u8 rest[0xC8-5*24]; } Part;   // a part of a model, as the game keeps it
@@ -130,7 +132,7 @@ __attribute__((ms_abi,used,optimize("Os"),section(".text.a"))) void picture(Note
 __asm__(
 ".intel_syntax noprefix\n"
 ".section .text.0,\"ax\"\n"
-"start: .long colours-start, glare-start, after_-start, light_-start, table-start\n"
+"start: .long colours-start, glare-start, after_-start, light_-start, same-start, table-start\n"
 ".balign 16\n"
 // in place of movss xmm0,[rax+4], where every way through the function that draws a part of a model comes together: r15 = the part
 "colours: sub rsp,0xA0\n"
@@ -147,7 +149,17 @@ __asm__(
 "after_: sub rsp,0x30\n mov [rsp+0x20],rax\n mov rcx,[rip+notes]\n mov rdx,rbp\n call after\n mov rax,[rsp+0x20]\n add rsp,0x30\n lea rcx,[rbp+0xAC]\n jmp [rip+after_back]\n"
 // in place of movaps xmm7,[rsp+90h], where the light on a person is done; rax = that light, and the function's answer
 "light_: sub rsp,0x30\n mov [rsp+0x20],rax\n mov rcx,[rip+notes]\n mov rdx,rax\n call light\n mov rax,[rsp+0x20]\n add rsp,0x30\n movaps xmm7,[rsp+0x90]\n jmp [rip+light_back]\n"
+// in place of movzx eax,byte ptr [rsi+1BBh], the last thing but a few that the game compares: rdi = how a part of a model is to be drawn, rsi = how it was in the picture before.
+// When all is alike it takes the corners of that picture, colours and all. So as long as the view stood still, the town kept the light of the moment in which it had come to rest.
+// Now the next two pictures after a change here are made anew. +7B0h of what draws counts the pictures; all of this runs on one thread.
+"same: mov rcx,[rbp+0xD58]\n mov rdx,[rcx+0x7B0]\n mov rax,[rip+notes]\n"
+" cmp rdx,[rax+128872]\n jne 1f\n cmp rcx,[rax+128880]\n je 3f\n"
+"1: mov [rax+128872],rdx\n mov [rax+128880],rcx\n mov ecx,[rax]\n shl ecx,28\n add ecx,[rax+8]\n mov edx,[rax+128896]\n shl edx,16\n add ecx,edx\n"
+" cmp ecx,[rax+128888]\n mov [rax+128888],ecx\n je 2f\n mov dword ptr [rax+128892],3\n"
+"2: cmp dword ptr [rax+128892],0\n je 3f\n dec dword ptr [rax+128892]\n"
+"3: cmp dword ptr [rax+128892],0\n jne 4f\n movzx eax,byte ptr [rsi+0x1BB]\n jmp [rip+same_back]\n"
+"4: mov r14,[rbp+0xD58]\n mov r13,[rbp+0xD10]\n jmp [rip+anew]\n"
 ".balign 8\n"
-"table: \nnotes: .quad 0\ncolours_back: .quad 0\nglare_back: .quad 0\nafter_back: .quad 0\nlight_back: .quad 0\n"
+"table: \nnotes: .quad 0\ncolours_back: .quad 0\nglare_back: .quad 0\nafter_back: .quad 0\nlight_back: .quad 0\nsame_back: .quad 0\nanew: .quad 0\n"
 ".text\n.att_syntax\n");
-_Static_assert(__builtin_offsetof(Notes,glare)==0x24,"glare");
+_Static_assert(__builtin_offsetof(Notes,glare)==0x24,"glare"); _Static_assert(__builtin_offsetof(Notes,same)==SAME,"same");

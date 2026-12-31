@@ -9,7 +9,7 @@ internal sealed class OtherMap(string home)
 {
     private readonly string _on = Path.Combine(home, "plugins.json"), _at = Path.Combine(home, "pluginConfigs", "AreaMap", "config.json");
     private DateTime _onSeen, _atSeen;
-    private bool _enabled, _shown = true;
+    private bool _enabled, _shown = true, _big = true;
     private float _x = 2.5f, _y = 3.5f, _size = 14;                       // where it is until it is moved
     private double _next = double.NegativeInfinity;
 
@@ -25,7 +25,7 @@ internal sealed class OtherMap(string home)
         {
             bool Yes(string name) => !root.TryGetProperty(name, out var v) || v.ValueKind != JsonValueKind.False;
             float Of(string name, float low, float high, float usual) => root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetSingle(out var f) && float.IsFinite(f) ? Math.Clamp(f, low, high) : usual;
-            _shown = Yes("Enabled") && Yes("MinimapEnabled");
+            (_shown, _big) = (Yes("Enabled") && Yes("MinimapEnabled"), Yes("Enabled") && Yes("FollowGameMap"));
             (_x, _y, _size) = (Of("MinimapX", 0, 100, 2.5f), Of("MinimapY", 0, 100, 3.5f), Of("MinimapSize", 6, 30, 14));
         });
     }
@@ -43,6 +43,9 @@ internal sealed class OtherMap(string home)
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { }      // being written right now: again in a second
     }
+
+    /// <summary>Whether it shows a big map of its own as soon as the player turns the game's map off.</summary>
+    public bool Big => _enabled && _big;
 
     /// <summary>The square that it takes up, or null while there is none.</summary>
     public (Vector2 At, float Side)? Square(Vector2 screen)
