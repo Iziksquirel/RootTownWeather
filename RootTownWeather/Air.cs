@@ -35,6 +35,8 @@ public sealed class Air
         if (Now != Look.Fireworks && Was != Look.Fireworks || Again || when >= End - Sky.FinaleLasts) return 0;
         return when < Start + (Start == Weather.FirstShell ? Sky.Volley : 0) ? 0 : 1;          // the volley is on its own then
     }
+    /// <summary>How far the town is into a show: its people are up then, whatever its own time is, so the windows are lit.</summary>
+    public float Festive;
     /// <summary>How much of this addon's own sky there is. None while the game has a sky of its own there, which lies behind it.</summary>
     public float OwnSky = 1;
     internal float One(Look look) => (Now == look ? Part : 0) + (Was == look ? 1 - Part : 0);
@@ -63,10 +65,11 @@ public sealed class Air
         if (show && air.Much(Look.Fireworks) is > 0 and var dark && air.Hour.Night < 1)        // the town goes dark for a show, whatever time it is
         {
             var usual = air.Hour;
-            air.Hour = Hour.Kept(3, usual.Day) with { Night = usual.Night + (1 - usual.Night) * dark, Gold = usual.Gold * (1 - dark), Evening = usual.Evening };
+            air.Hour = Hour.Kept(3, usual.Day) with { Night = usual.Night + (1 - usual.Night) * dark, Gold = usual.Gold * (1 - dark), Evening = usual.Evening, SinceSunrise = usual.SinceSunrise };
+            air.Festive = dark;
         }
-        // The clock on the tower and the windows go on by the town's own time
-        if (dims > 0) air.Hour = air.Hour with { Night = air.Hour.Night + (1 - air.Hour.Night) * dims, Gold = air.Hour.Gold * (1 - dims) };
+        // The clock on the tower goes on by the town's own time
+        if (dims > 0) (air.Festive, air.Hour) = (dims, air.Hour with { Night = air.Hour.Night + (1 - air.Hour.Night) * dims, Gold = air.Hour.Gold * (1 - dims) });
         air.Dark = Math.Max(air.Hour.Night, town.Number == Towns.DunLoireag.Number ? Tone.Candle : 0);
         var night = Math.Clamp(air.Hour.Night * 2 - 1, 0, 1);
         if (town.AuroraSide != null) air.Aurora = air.OwnSky * night * (shown == Look.Aurora || shown == null && Hour.Aurora(air.Hour.Day) ? 1 : 0) * (1 - air.Much(Look.Rain)) * (1 - air.Much(Look.Fog)) * (1 - air.Much(Look.Snow)) * (1 - air.Much(Look.CloudBank)) * (1 - air.Much(Look.Blizzard));

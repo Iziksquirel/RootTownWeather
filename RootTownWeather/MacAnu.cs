@@ -96,6 +96,7 @@ public sealed partial class Sky
         return [.. bars];
     }
 
+    private static float Lit(Pane p, float since) => Math.Clamp((since - p.On) / 20, 0, 1) * Math.Clamp((p.Off - since) / 20, 0, 1);
     private void LitPanes(Camera camera, Air air, float night, Pane[] panes, int room, float farthest)
     {
         const float bars = 7500;                                          // nearer than this with their bars
@@ -107,7 +108,7 @@ public sealed partial class Sky
                 var way = p.Middle - camera.Eye;
                 var far = way.Length();
                 if (pass != (far < 2500 ? 0 : far < 5000 ? 1 : 2) || far > farthest || Vector3.Dot(way, camera.Ahead) < -100 || !camera.Facing(way / far, 0.06f)) continue;
-                var lit = Math.Clamp((since - p.On) / 20, 0, 1) * Math.Clamp((p.Off - since) / 20, 0, 1) * Math.Clamp(night * 3, 0, 1) * GlowMuch;
+                var lit = (Lit(p, since) * (1 - air.Festive) + Lit(p, 7200) * air.Festive) * Math.Clamp(night * 3, 0, 1) * GlowMuch;
                 if (lit <= 0) continue;
                 // the bars go with their window or not at all, or it would be a plain yellow sheet. From afar one each way is enough
                 var fine = far < 3000;
