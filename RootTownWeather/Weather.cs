@@ -1,7 +1,7 @@
 namespace RootTownWeather;
 
-/// <summary>What the sky can do. Aurora, Rainbow and DiamondDust are not weather of their own: they are worked out on top of it.</summary>
-public enum Look { Clear, Meteors, Fog, HugeMoon, RedMoon, Rain, Snow, CloudBank, Storm, Aurora, Rainbow, BigShower, Blizzard, DiamondDust, Wind, Sunbeams, Fireflies, BlueFireflies, BlueMoon, DoubleRainbow, NightClouds }
+/// <summary>What the sky can do. Aurora, Rainbow, DiamondDust and Finale (of the fireworks) are not weather of their own: they are worked out on top of it.</summary>
+public enum Look { Clear, Meteors, Fog, HugeMoon, RedMoon, Rain, Snow, CloudBank, Storm, Aurora, Rainbow, BigShower, Blizzard, DiamondDust, Wind, Sunbeams, Fireflies, BlueFireflies, BlueMoon, DoubleRainbow, NightClouds, Fireworks, Finale }
 
 /// <summary>
 /// What the sky does at a moment, worked out from the world's clock alone. So everyone with the addon sees the same at the same time, and
@@ -15,9 +15,21 @@ public static class Weather
     public const double Stretch = 5 * 60, Shown = 80;
     public const int Signs = 6;
 
-    /// <summary>The weather of a turn in a town: how many of 20 turns each one has.</summary>
+    /// <summary>The weather of a turn in a town. At New Year there is nothing that would hide the fireworks, in no town and at no time: clear instead of fog and clouds around the town, snow instead of a blizzard. From half an hour before, as one weather fades into the next.</summary>
     public static Look Of(Town town, long turn)
     {
+        var look = Usual(town, turn);
+        return turn < NewYear - 1 || turn >= NewYearOver ? look : look switch { Look.Fog or Look.CloudBank => Look.Clear, Look.Blizzard => Look.Snow, _ => look };
+    }
+
+    /// <summary>The weather of a turn in a town: how many of 20 turns each one has.</summary>
+    private static Look Usual(Town town, long turn)
+    {
+        if (town.Fires != null)
+        {
+            if (Show(turn)) return Look.Fireworks;
+            if (Show(turn + 1)) return Look.Clear;                         // so that no fog, rain or cloud is left when it begins
+        }
         if (!town.Festive && Big(turn) && (town.Turns == null || Hour.At((turn + 0.5) * Turn).Night > 0.99f)) return Look.BigShower;
         if (town.Turns == null) return Of(turn);
         if (Over(town)) return Of(Towns.DunLoireag, turn) switch { Look.Fog when Mix(turn, 105) % 2 == 0 => Look.CloudBank, Look.Fireflies or Look.BlueFireflies => Look.Clear, var look => look };
@@ -44,6 +56,33 @@ public static class Weather
     /// <summary>One in ten of the turns at night has a big meteor shower, over all the towns at once. A night is eight whole turns.</summary>
     public static bool Big(long turn) => Mix(turn, 81) % 10 == 0;
 
+    /// <summary>New Year in the server's time (US Eastern, 5 hours behind UTC then): from midnight as January 1, 2027, begins to the end of January 3. All towns stay at night (Hour.At; Mac Anu by the game itself), none has fog, and the towns with Fires have a show every nine hours.</summary>
+    public static readonly long NewYear = (long)((new DateTime(2027, 1, 1, 5, 0, 0) - DateTime.UnixEpoch).TotalSeconds / Turn), NewYearOver = NewYear + (long)(3 * 86400 / Turn);
+
+    /// <summary>During New Year's days the game itself makes Mac Anu dark and has fireworks there. So nothing is changed in that town then: no colours, sky, weather or lamps; only the clock tower keeps its hands and its bell.</summary>
+    public static bool LeftToTheGame(Town? town, double time) => town?.Number == Towns.MacAnu.Number && time >= NewYear * Turn && time < NewYearOver * Turn;
+
+    /// <summary>Whether a turn is a show: the first of every nine hours, so that the first one begins with the year, and the very last turn, so that its finale ends with the third day. Nine in all, at the same time in all towns.</summary>
+    public static bool Show(long turn) => turn >= NewYear && turn < NewYearOver && ((turn - NewYear) % (long)(Hour.Whole / Turn) == 0 || turn == NewYearOver - 1);
+
+    /// <summary>When the fireworks that go on in a turn are over: at the end of the last turn in a row that has them.</summary>
+    public static double ShowEnds(Town town, long turn) { while (Of(town, turn) == Look.Fireworks) turn++; return turn * Turn; }
+
+    /// <summary>The start and the end of each show that isn't over yet, one after the other.</summary>
+    public static double[] Shows(Town town, double time)
+    {
+        var all = new List<double>();
+        for (var turn = Math.Max(NewYear, (long)Math.Floor(time / Turn)); turn < NewYearOver; turn++)
+        {
+            if (Of(town, turn) != Look.Fireworks) continue;
+            var end = ShowEnds(town, turn);
+            while (Of(town, turn - 1) == Look.Fireworks) turn--;
+            all.AddRange([turn * Turn, end]);
+            turn = (long)(end / Turn);
+        }
+        return [.. all];
+    }
+
     /// <summary>Carmina's, in the other turns: of 18 there are 5 clear, 4 meteors, 3 fog, 3 clouds, 1 a huge moon, 1 a red one and 1 a blue one.</summary>
     public static Look Of(long turn) => (int)(Mix(turn, 1) % 18) switch { 0 => Look.BlueMoon, 6 or 11 or 15 => Look.NightClouds, < 7 => Look.Clear, < 12 => Look.Meteors, < 16 => Look.Fog, 16 => Look.HugeMoon, _ => Look.RedMoon };
 
@@ -52,10 +91,12 @@ public static class Weather
     {
         var turn = (long)Math.Floor(time / Turn);
         var since = time - turn * Turn;
-        static float Soft(double since) { var part = (float)Math.Clamp(since / Change, 0, 1); return part * part * (3 - 2 * part); }
         if ((Over(town) || Under(town)) && Storm(turn) is var (from, to) && since >= from) return since < to ? (turn, Look.Storm, Look.Rain, Soft(since - from)) : (turn, Look.Rain, Look.Storm, Soft(since - to));
         return (turn, Of(town, turn), Of(town, turn - 1), Soft(since));
     }
+
+    /// <summary>How far the change is, so many seconds after it began.</summary>
+    public static float Soft(double since) { var part = (float)Math.Clamp(since / Change, 0, 1); return part * part * (3 - 2 * part); }
 
     /// <summary>The constellation that is out: which one, how many seconds it has been, and a number that places it in the sky.</summary>
     public static (int Sign, float Age, ulong Place)? Sign(double time)

@@ -6,6 +6,7 @@ namespace RootTownWeather;
 /// <summary>
 /// A digital clock under the game's map, with The World's time (TWT, the root towns' own, the same as on Mac Anu's clock tower), the player's local time, or the server's time (US Eastern). It goes with the map: as large as that is set,
 /// faded when it fades, hidden when the player hides it. In a boss's room and in the Lost Ground its digits scramble into other digits and letters, like a boss's HP in the first .hack games.
+/// While ChaosGate's menu is open it can be dragged anywhere, like the pieces of Custom HUD; until then it stays under the map, also under the one that Area Map draws.
 /// </summary>
 internal sealed class MapClock : IDisposable
 {
@@ -95,13 +96,18 @@ internal sealed class MapClock : IDisposable
 
     private static readonly Vector2[] Stroke = new Vector2[6], Edge = new Vector2[8];
 
-    /// <summary>time: for the towns' time. which: 0 for that, 1 for the player's local time, 2 for the server's time.</summary>
-    public void Draw(double time, double now, int which = 0)
+    /// <summary>The map that Area Map draws in place of the game's, if there is one.</summary>
+    public OtherMap? Other { get; set; }
+    private Vector2 _handle = new(float.NaN);
+
+    /// <summary>time: for the towns' time. which: 0 for that, 1 for the player's local time, 2 for the server's time. at: where its middle was dragged to, in percent of the screen, or null.
+    /// drag: whether it can be dragged now. Returns the new middle when it was.</summary>
+    public Vector2? Draw(double time, double now, int which = 0, Vector2? at = null, bool drag = false)
     {
         var a = Shown;
-        if (a < 0.01f) return;
+        if (a < 0.01f) return null;
         var screen = Ui.DisplaySize;
-        if (screen.X < 100 || screen.Y < 100) return;
+        if (screen.X < 100 || screen.Y < 100) return null;
         // The picture keeps its shape within the window
         var (width, height) = (screen.X, screen.Y);
         var shape = _wide ? 16 / 9f : 4 / 3f;
@@ -113,7 +119,21 @@ internal sealed class MapClock : IDisposable
         u = MathF.Max(u, height / 900 * 0.95f);
         var (w, h) = (106 * u, 34 * u);
         var middle = MathF.Min(right - (512 - (_town ? TownMiddle : Middle)) * kx, right - w / 2 - 2);
-        Vector2 p = new(MathF.Round(middle - w / 2), MathF.Round(top + from)), q = p + new Vector2(MathF.Round(w), MathF.Round(h));
+        Vector2 size = new(MathF.Round(w), MathF.Round(h)), p = new(MathF.Round(middle - w / 2), MathF.Round(top + from));
+        if (at is { } to) p = to * screen / 100 - size / 2;
+        else if (Other?.Square(screen) is { } map)
+        {
+            // Right below that map (and what it lists there, about as high as its caption), or above it when it stands at the foot of the screen
+            var gap = MathF.Max(Gap * ky, height / 900 * 6);
+            var below = map.At.Y + map.Side + gap + _rows * map.Side * 0.11f;
+            p = new(map.At.X + (map.Side - size.X) / 2, below + size.Y <= screen.Y ? below : map.At.Y - gap - size.Y);
+        }
+        Vector2 Inside(Vector2 x) { x = Vector2.Clamp(x, Vector2.Zero, Vector2.Max(Vector2.Zero, screen - size)); return new(MathF.Round(x.X), MathF.Round(x.Y)); }
+        p = Inside(p);
+        Vector2? moved = null;
+        if (!drag) _handle = new(float.NaN);
+        else if (Handle(p, size) is var seen && seen != p) moved = ((p = Inside(seen)) + size / 2) / screen * 100;
+        var q = p + size;
 
         Ui.SetNextWindowPos(Vector2.Zero, Cond.Always);
         Ui.SetNextWindowSize(screen, Cond.Always);
@@ -122,6 +142,27 @@ internal sealed class MapClock : IDisposable
         Ui.PopStyleVar(1);
         if (open) Paint(p, q, u, a, which switch { 1 => Face((int)DateTime.Now.TimeOfDay.TotalMinutes), 2 => Face((int)Eastern(DateTime.UtcNow).TimeOfDay.TotalMinutes), _ => Face(time) }, which switch { 1 => "LT", 2 => "ST", _ => "TWT" }, now);
         Ui.End();
+        return moved;
+    }
+
+    // An empty window that lies over the clock and is dragged in its place. It is only put somewhere when the clock went there by itself. Returns where it is.
+    private Vector2 Handle(Vector2 p, Vector2 size)
+    {
+        var put = !(Vector2.DistanceSquared(p, _handle) < 0.3f);          // also when it wasn't there before
+        Ui.SetNextWindowPos(p, put ? Cond.Always : Cond.Appearing);
+        Ui.SetNextWindowSize(size, Cond.Always);
+        var open = Ui.Begin("###RootTownWeather.clock.move", WindowFlags.NoDecoration | WindowFlags.NoBackground | WindowFlags.NoSavedSettings | WindowFlags.NoFocusOnAppearing | WindowFlags.NoNav);
+        _handle = open && !put ? Ui.WindowPos : p;
+        if (Vector2.DistanceSquared(p, _handle) < 0.3f) _handle = p;
+        if (open)
+        {
+            ChaosGate.Draw.Rect(_handle, _handle + size, Colors.Accent, 0, 1.5f, true);
+            const string text = "Clock: drag to move";
+            var high = MathF.Max(11, size.Y * 0.36f);
+            ChaosGate.Draw.Text(new(_handle.X, _handle.Y >= high + 3 ? _handle.Y - high - 3 : _handle.Y + size.Y + 3), Colors.Accent, text, Font.Body, high, true);
+        }
+        Ui.End();
+        return _handle;
     }
 
     private void Paint(Vector2 p, Vector2 q, float u, float a, (int, int, bool) face, string which, double now)

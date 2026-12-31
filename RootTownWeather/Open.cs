@@ -152,6 +152,7 @@ public sealed partial class Sky
             Meteors(town, camera, time, air.Turn, 0, stars);
             if (big > 0.01f) BigShower(town, camera, time, air, big, stars);
         }
+        if (air.Now == Look.Fireworks || air.Was == Look.Fireworks) Lights(room => Fireworks(town, camera, time, air, room - (fort ? FortCorners : 0)));
         if (air.Aurora > 0.01f) Aurora(town, camera, time, air.Aurora);
         if (hour.Gold > 0.01f) Glow(town, camera, hour, (1 - 0.8f * covered) * (1 - bank));
         if (wind > 0.01f) Lights(_ => Racing(town, camera, time, wind, air.Lit(new(1, 1, 1), new(0.24f, 0.29f, 0.46f))));

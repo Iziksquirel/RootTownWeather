@@ -7,6 +7,7 @@ A [ChaosGate](https://github.com/dotChaosGate/ChaosGate) plugin for .hack//Epita
 - **The same for everyone:** all players with the plugin see the same sky at the same time.
 - **Δ Mac Anu's clock tower** shows the town's own time and strikes every six hours of it: twelve at noon and midnight, six at six.
 - While Δ Mac Anu has its Christmas town, it gets winter weather.
+- At New Year, from midnight ET as January 1, 2027 begins to midnight at the end of January 3, there are fireworks over Λ Carmina Gadelica, Θ Dun Loireag and Σ Fort Ouph: half an hour every 9 hours, and a last show that ends with the weekend. These towns stay at night until then, without fog, and Carmina's airship stays at its stop during each show. Δ Mac Anu is left as the game shows it on these days.
 
 It also leaves out the white flash over the whole screen in areas with thunder, and the pale haze on far houses in the root towns.
 
@@ -16,7 +17,8 @@ They are in the plugin's settings, and on the AddOns page if you have the [AddOn
 
 - **Weather:** everything in the root towns on or off.
 - **Constellations:** the element symbols that sometimes show up in Λ Carmina Gadelica's sky.
-- **Clock:** a digital clock right under the map, in fields and dungeons too. **Clock time** picks what it shows: TWT (The World Time, the root towns' own, where a day takes 9 real hours), your Local Time, or the Server Time (US Eastern; the BBS shows UTC). It takes on Custom HUD's look if you use that.
+- **Clock:** a digital clock right under the map, in fields and dungeons too. **Clock time** picks what it shows: TWT (The World Time, the root towns' own, where a day takes 9 real hours), your Local Time, or the Server Time (US Eastern; the BBS shows UTC). It takes on Custom HUD's look if you use that. Drag it anywhere while the ChaosGate menu is open; until then it sits under the map, also under the one from Area Map.
+- **Fireworks volume:** Normal, Loud, Off or Quiet, on top of the game's effects volume.
 - **Thunder flash:** the game's white flash in areas with thunder. It is off unless you turn it on.
 - **Back to default**
 
@@ -33,6 +35,8 @@ Instructions are replaced with `GameMemory.PatchCode` by jumps to blocks written
 
 - **Sky, clouds, rain and lights** are triangles that the game draws in its own world, so houses stand in front of them. [`sky.asm`](dev/sky.asm) hands them to the game.
 - **Colours of the hour:** the game works out the colours of a town anew for each picture. [`tone.c`](dev/tone.c) gives it other ones for the town's own parts, and a dimmer light for people.
+- **Layers:** `Clouds.cs` moves Dun Loireag's own clouds behind the Chaos Gate's rings. The game paints them after the rings, which cut those off.
+- **Fireworks:** `Berth.cs` keeps the town's own airship at its stop while they are on. Other plugins can read when that is from the AppDomain data `RootTownWeather.Fireworks` (`double[]`, start and end in pairs, seconds since 1970, UTC).
 - **When:** `Clock.cs` and `Weather.cs` work out the hour and the weather from the time alone. Reading them spoils the surprise.
 - [`build.py`](dev/build.py) puts the machine code of both files into `SkyCode.cs` and `ToneCode.cs`. `python3 dev/build.py check` compares it with what is there.
 - [`test`](test/Test.cs) checks the clock, the weather and that what is drawn always fits.

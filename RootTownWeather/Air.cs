@@ -12,6 +12,10 @@ public sealed class Air
     public Hour Hour;
     /// <summary>The rainbow has a second one around it.</summary>
     public bool Double;
+    /// <summary>When the fireworks are over, right after their finale.</summary>
+    public double End = double.PositiveInfinity;
+    /// <summary>Only the finale, again and again.</summary>
+    public bool Again;
     public float Aurora, Rainbow, DiamondDust;
     /// <summary>How dark it is around the player: the night of the town, or the one that another addon lets fall around a spot in Dun Loireag.</summary>
     public float Dark;
@@ -21,6 +25,15 @@ public sealed class Air
     public bool Over;
     public float Much(Look look) => Over && (look is Look.Rain or Look.Snow or Look.Fog) ? 0 : One(look) + (Under && look == Look.Rain ? One(Look.Storm) : 0);
     public float Below(Look look) => Over ? One(look) : 0;
+    /// <summary>How many of the fireworks are let off at a moment near this one: few while the weather changes, none before the last fog is gone, and none from the finale on, which has its own.</summary>
+    public float LetOff(double when)
+    {
+        if (Now != Look.Fireworks && Was != Look.Fireworks || Again || when >= End - Sky.FinaleLasts) return 0;
+        var since = when - Turn * Weather.Turn;
+        if (Turn == Weather.NewYear && since >= 0) return since < Sky.Volley ? 0 : 1;   // the volley is on its own then
+        if (Now == Was) return 1;
+        return Was == Look.Fog && since < Weather.Change ? 0 : Weather.Soft(since);
+    }
     private float One(Look look) => (Now == look ? Part : 0) + (Was == look ? 1 - Part : 0);
 
     /// <summary>Works it out. Only = a look to keep, kept = a time of day to keep (0 = by the clock).</summary>
@@ -29,8 +42,12 @@ public sealed class Air
         var air = new Air { Hour = Hour.At(time), Under = Weather.Under(town), Over = Weather.Over(town) };
         (air.Turn, air.Now, air.Was, air.Part) = Weather.At(town, time);
         var shown = only is { } one && town.Can(one) ? only : null;
-        if (shown is { } keep) (air.Now, air.Was, air.Part) = keep is Look.Aurora or Look.Rainbow or Look.DoubleRainbow or Look.DiamondDust ? (Look.Clear, Look.Clear, 1) : (keep, keep, 1);
+        if (shown is { } keep) (air.Now, air.Was, air.Part) = keep is Look.Aurora or Look.Rainbow or Look.DoubleRainbow or Look.DiamondDust ? (Look.Clear, Look.Clear, 1) : keep == Look.Finale ? (Look.Fireworks, Look.Fireworks, 1) : (keep, keep, 1);
+        air.Again = shown == Look.Finale;
+        if (shown == null && air.Now == Look.Fireworks) air.End = Weather.ShowEnds(town, air.Turn);
+        else if (shown == null && air.Was == Look.Fireworks) air.End = air.Turn * Weather.Turn;
         if (!town.Cycle) return air;
+        if (kept == 0 && shown is Look.Fireworks or Look.Finale) kept = 3;       // they are for the night
         if (kept != 0) air.Hour = Hour.Kept(kept, air.Hour.Day);
         air.Dark = Math.Max(air.Hour.Night, town.Number == Towns.DunLoireag.Number ? Tone.Candle : 0);
         var night = Math.Clamp(air.Hour.Night * 2 - 1, 0, 1);
@@ -50,7 +67,7 @@ public sealed class Air
     /// <summary>Diamond dust: from the first light until about an hour after sunrise, on seven mornings of ten.</summary>
     public static float Glitter(Hour h)
     {
-        if (Weather.Mix(h.Evening ? h.Day - 1 : h.Day, 91) % 10 >= 7) return 0;
+        if (h.Night > 0.99f || Weather.Mix(h.Evening ? h.Day - 1 : h.Day, 91) % 10 >= 7) return 0;
         var since = h.SinceSunrise > Hour.Whole / 2 ? h.SinceSunrise - Hour.Whole : h.SinceSunrise;
         return (float)(Math.Clamp((since + 1100) / 700, 0, 1) * Math.Clamp((4500 - since) / 1200, 0, 1));
     }

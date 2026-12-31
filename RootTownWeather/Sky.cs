@@ -35,6 +35,8 @@ public sealed record Town(int Number, string Name, Vector2 Middle, float Wide, f
     public float CloudSea;
     /// <summary>Mac Anu: water in the streets, lights in the windows, a clock tower (MacAnu.cs).</summary>
     public bool Canals;
+    /// <summary>Where New Year's fireworks are, seen from the town's middle: the direction of the middle of them (Fireworks.cs). Null = the town has none.</summary>
+    public float? Fires;
 
     /// <summary>Mac Anu while its Christmas version is up: a winter sky, a snowman with chests around it, strings of lights (Christmas.cs).</summary>
     public bool Festive;
@@ -47,6 +49,7 @@ public sealed record Town(int Number, string Name, Vector2 Middle, float Wide, f
     public bool Can(Look look) => look switch
     {
         Look.BigShower => !Festive,
+        Look.Fireworks or Look.Finale => Fires != null,
         Look.Fireflies or Look.BlueFireflies => Weather.Under(this),
         Look.Storm => Weather.Over(this) || Weather.Under(this),
         Look.DiamondDust => Festive,
@@ -141,6 +144,15 @@ public sealed partial class Sky
             for (var x = 0; x < VeilAcross; x++) Four(C(x, y), C(x + 1, y), C(x + 1, y + 1), C(x, y + 1));
     }
 
+    /// <summary>Only the hands on the clock tower, for the days on which the game itself makes Mac Anu's sky and night.</summary>
+    public void OnlyHands(Camera camera, double time, Air air)
+    {
+        Corners.Clear();
+        _lights = 0;
+        Bright = false;
+        Clock(camera, time, air);
+    }
+
     /// <summary>Draws the sky at a time.</summary>
     public void Draw(Town town, Camera camera, double time, Air air, bool signs, double? signSince = null)
     {
@@ -194,7 +206,9 @@ public sealed partial class Sky
         if (clouds > 0) Lights(_ => Moon(town, camera, cloudTurn, 0, 0, 0, clouds));
         if (clear > 0.01f) Meteors(town, camera, time, turn, meteors, clear);
         if (big > 0.01f) BigShower(town, camera, time, air, big, clear);
-        if (signs && fog <= 0)
+        if (air.Now == Look.Fireworks || air.Was == Look.Fireworks) Lights(room => Fireworks(town, camera, time, air, room));
+        clear *= 1 - Much(Look.Fireworks);                                           // no constellations among them
+        if (signs && fog <= 0 && clear > 0.01f)
         {
             var sign = signSince is { } since && time - since is >= 0 and < Weather.Shown and var age ? Ahead(since, (float)age) : Weather.Sign(time);
             if (sign is { } s) Sign(town, camera, s.Sign, s.Age, s.Place, moon > 0 ? 1 - MoonSide(moonTurn) : clouds > 0 ? 1 - MoonSide(cloudTurn) : (int)(s.Place % 2), clear);
@@ -458,7 +472,7 @@ public sealed partial class Sky
         }
     }
 
-    private void Streak(Town town, Camera camera, Vector3 from, Vector3 run, float t, float step, float strength, bool fire)
+    private void Streak(Town town, Camera camera, Vector3 from, Vector3 run, float t, float step, float strength, bool fire, Vector3? tint = null)
     {
         const int steps = 6;
         var light = strength * MathF.Min(1, MathF.Min(t / 0.15f, (1 - t) / 0.45f));
@@ -466,7 +480,7 @@ public sealed partial class Sky
         if (Vector3.Normalize(from + run * t).Z < town.Low || !camera.Facing(Way(t), 0.4f)) return;
         var side = Vector3.Normalize(Vector3.Cross(from, run));
         var (head, tail) = (t, MathF.Max(0, t - 0.7f));
-        Vector3 cold = fire ? new(0.45f, 1, 0.72f) : new(0.6f, 0.78f, 1), hot = fire ? new(1, 0.96f, 0.80f) : Vector3.One;
+        Vector3 cold = fire ? new(0.45f, 1, 0.72f) : tint ?? new(0.6f, 0.78f, 1), hot = fire ? new(1, 0.96f, 0.80f) : tint is { } own ? Vector3.Lerp(Vector3.One, own, 0.5f) : Vector3.One;
         Corner C(int i, float wide)                                       // widest and brightest at its head
         {
             var k = i / (float)steps;
@@ -481,7 +495,7 @@ public sealed partial class Sky
         for (var i = 0; i < steps; i++) Corners.AddRange([C(i, -1), C(i, 1), C(i + 1, 1), C(i, -1), C(i + 1, 1), C(i + 1, -1)]);
     }
 
-    // --- constellations: the game's six element symbols ---
+    // --- constellations: the game's six element symbols. The other shapes are only for the fireworks ---
     /// <summary>A symbol's stars, and which of them are joined, in the order in which the lines are drawn. x to the right and y up, from -1 to 1.</summary>
     public readonly record struct Shape(string Name, Vector3 Colour, Vector2[] Stars, (int A, int B)[] Lines);
 
@@ -556,6 +570,16 @@ public sealed partial class Sky
             S("Wood", new(0.62f, 1, 0.62f), "-0.3,-0.95 -0.68,-0.6 -0.78,0.1 -0.5,0.74 0,1 0.5,0.74 0.78,0.1 0.68,-0.6 0.3,-0.95|-0.3,-0.95 -0.3,-0.45 -0.44,0.05 -0.24,0.46 0.24,0.46 0.44,0.05 0.3,-0.45 0.3,-0.95|0,0.2 -0.16,-0.05 0,-0.28 0.16,-0.05 0,0.2"),
             S("Thunder", new(1, 0.96f, 0.40f), "0,1 0.3,0.42 0.8,0 0.3,-0.42 0,-1 -0.3,-0.42 -0.8,0 -0.3,0.42 0,1|0,0.46 0.32,0 0,-0.46 -0.32,0 0,0.46"),
             S("Darkness", new(0.92f, 0.40f, 1), "-0.42,0.95 -0.12,0.86 -0.2,0.4 -0.6,0.02 -0.9,0.14 -0.74,0.62 -0.42,0.95|0.42,0.95 0.12,0.86 0.2,0.4 0.6,0.02 0.9,0.14 0.74,0.62 0.42,0.95|0,-0.24 -0.34,-0.42 -0.36,-0.8 -0.1,-0.68 0.1,-0.68 0.36,-0.8 0.34,-0.42 0,-0.24"),
+            // the two other icons of the STATUS page: heart and body
+            S("Heart", new(1, 0.42f, 0.55f), "0,0.50 0.20,0.82 0.50,0.93 0.80,0.78 0.93,0.42 0.80,0.02 0.45,-0.42 0,-0.90 -0.45,-0.42 -0.80,0.02 -0.93,0.42 -0.80,0.78 -0.50,0.93 -0.20,0.82 0,0.50"),
+            S("Body", new(0.32f, 1, 0.36f), "0,1 0.24,0.92 0.28,0.64 0.15,0.47 0.46,0.38 0.66,0.18 0.66,-0.24 0.45,-0.26 0.42,0.08 0.36,-0.30 0.38,-0.96 0.09,-0.96 0,-0.34 -0.09,-0.96 -0.38,-0.96 -0.36,-0.30 -0.42,0.08 -0.45,-0.26 -0.66,-0.24 -0.66,0.18 -0.46,0.38 -0.15,0.47 -0.28,0.64 -0.24,0.92 0,1"),
+            // the signs of the four root towns
+            S("Delta", new(0.40f, 0.72f, 1), "0,0.90 0.92,-0.72 -0.92,-0.72 0,0.90"),
+            S("Theta", new(1, 0.80f, 0.42f), "0,0.95 0.40,0.82 0.66,0.42 0.72,0 0.66,-0.42 0.40,-0.82 0,-0.95 -0.40,-0.82 -0.66,-0.42 -0.72,0 -0.66,0.42 -0.40,0.82 0,0.95|-0.40,0 0.40,0"),
+            S("Lambda", new(0.72f, 0.52f, 1), "-0.78,-0.88 0,0.92 0.78,-0.88"),
+            S("Sigma", new(1, 0.52f, 0.36f), "0.68,0.60 0.68,0.90 -0.68,0.90 0.12,0 -0.68,-0.90 0.68,-0.90 0.68,-0.60"),
+            // the head of the Grunty on the Epitaph Logger's icon
+            S("Grunty", new(0.88f, 0.92f, 1), "0,0.45 0.23,0.40 0.43,0.22 0.58,-0.05 0.67,-0.32 0.75,-0.57 0.67,-0.75 0.48,-0.90 0.23,-0.98 0,-1 -0.23,-0.98 -0.48,-0.90 -0.67,-0.75 -0.75,-0.57 -0.67,-0.32 -0.58,-0.05 -0.43,0.22 -0.23,0.40 0,0.45|0,0.45 0.05,0.68 -0.04,0.87 -0.22,0.98 -0.46,0.93|0,0.45 0.13,0.63 0.28,0.75 0.46,0.79 0.63,0.70 0.75,0.57|-0.30,-0.24 -0.36,-0.12 -0.50,-0.12 -0.57,-0.24 -0.50,-0.36 -0.36,-0.36 -0.30,-0.24|0.32,-0.24 0.38,-0.12 0.52,-0.12 0.59,-0.24 0.52,-0.36 0.38,-0.36 0.32,-0.24|-0.16,-0.67 -0.28,-0.60 -0.40,-0.67 -0.28,-0.74 -0.16,-0.67|0.18,-0.67 0.30,-0.60 0.42,-0.67 0.30,-0.74 0.18,-0.67"),
         ];
     }
 

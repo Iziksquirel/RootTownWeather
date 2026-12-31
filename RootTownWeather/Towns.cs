@@ -10,7 +10,7 @@ public static class Towns
     public static readonly Town Carmina = new(3, "Carmina Gadelica", new(0, 3828), 23600, 12100, 0, 0.01f, new(0.20f, 0.24f, 0.36f), 260, 9000, 2600,
         [(1.57f, 0.24f), (3.19f, 0.24f)])
     {
-        Skyline = true, Gate = new(0, 0, 0), ShipLight = new(0, -850, 1335), Windows = CarminaGlow.Windows,
+        Skyline = true, Fires = -1.12f /* over the water beyond the Grunty stable */, Gate = new(0, 0, 0), ShipLight = new(0, -850, 1335), Windows = CarminaGlow.Windows,
         // the shops, in the colours of their own lamps: wep, fai, ite, sav, mag
         FogLights = [new(new(-6560, 6000, 240), new(1, 0.68f, 0.34f), 1050, new(1, 0)), new(new(-3600, 4240, 240), new(0.55f, 1, 0.80f), 1050, new(0, 1)), new(new(-3600, 7740, 240), new(1, 0.98f, 0.52f), 1050, new(0, -1)), new(new(1740, 6000, 240), new(1, 0.78f, 0.40f), 1050, new(-1, 0)), new(new(0, 10150, 240), new(1, 0.52f, 0.66f), 1050, new(0, -1))],
     };
@@ -20,7 +20,7 @@ public static class Towns
     public static readonly Town DunLoireag = new(2, "Dun Loireag", new(0, 0), 23000, 12700, -1206, -0.02f, new(0.74f, 0.80f, 0.86f), 260, 8000, 2600,
         [(0.9f, 0.9f), (2.6f, 0.9f)])
     {
-        Gate = new(0, 4200, 0), Turns = [(Look.Clear, 5), (Look.Wind, 3), (Look.Sunbeams, 3), (Look.Rain, 4), (Look.Fog, 3), (Look.Snow, 2)], Cycle = true, SunSide = MathF.Atan2(-16000, -13600), SunColour = new(0.937f, 0.862f), AuroraSide = 1.45f,
+        Fires = -2.62f /* beyond the Grunty stable too, the most open side */, Gate = new(0, 4200, 0), Turns = [(Look.Clear, 5), (Look.Wind, 3), (Look.Sunbeams, 3), (Look.Rain, 4), (Look.Fog, 3), (Look.Snow, 2)], Cycle = true, SunSide = MathF.Atan2(-16000, -13600), SunColour = new(0.937f, 0.862f), AuroraSide = 1.45f,
         Night = new([new(-210, 0.135f, 0.20f, 0.38f), new(345, 0.25f, 0.24f, 0.31f), new(902, 0.62f, 0.35f, 0.243f), new(1380, 0.46f, 0.255f, 0.19f), new(1747, 0.31f, 0.18f, 0.15f), new(1977, 0.28f, 0.16f, 0.14f)],
             Cloud: new(0.24f, 0.33f, 0.60f), Ground: new(0.34f, 0.44f, 0.74f), Extra: new(0.42f, 0.46f, 0.66f), Water: new(0.40f, 0.52f, 0.80f), OnPeople: new(0.567f, 0.603f, 0.875f), SunOnPeople: new(0.378f, 0.489f, 0.767f)),
         // the shops, each from its own middle
@@ -33,7 +33,7 @@ public static class Towns
     public static readonly Town FortOuph = new(4, "Fort Ouph", new(0, 0), 27600, 15900, -2400, -0.04f, new(0.93f, 0.95f, 0.98f), 260, 2100, 9000,
         [(0.9f, 0.9f), (2.6f, 0.9f)])
     {
-        Gate = new(0, 6600, -136), Turns = [(Look.Clear, 5), (Look.Wind, 3), (Look.Sunbeams, 3), (Look.Rain, 4), (Look.Fog, 1), (Look.CloudBank, 2), (Look.Snow, 2)], Cycle = true, SunSide = MathF.Atan2(-16000, 13600), SunColour = new(0.965f, 0.808f), AuroraSide = 1.57f, CloudSea = -900, ClearGlow = 0.28f,
+        Fires = -1.25f, Gate = new(0, 6600, -136), Turns = [(Look.Clear, 5), (Look.Wind, 3), (Look.Sunbeams, 3), (Look.Rain, 4), (Look.Fog, 1), (Look.CloudBank, 2), (Look.Snow, 2)], Cycle = true, SunSide = MathF.Atan2(-16000, 13600), SunColour = new(0.965f, 0.808f), AuroraSide = 1.57f, CloudSea = -900, ClearGlow = 0.28f,
         ByDay = new([new(-300, 0.88f, 0.94f, 1.28f), new(230, 0.68f, 1.06f, 1.83f), new(480, 0.52f, 0.90f, 1.92f), new(715, 0.40f, 0.76f, 1.94f), new(1000, 0.32f, 0.60f, 1.95f), new(1400, 0.24f, 0.48f, 1.85f)],
             Cloud: new(1.32f, 1.38f, 1.75f), Ground: new(1.04f, 1.04f, 1.12f), Extra: Vector3.One, Water: Vector3.One, OnPeople: new(1, 1.02f, 1.08f), SunOnPeople: new(1, 1.03f, 1.12f)),
         AtDusk = new([new(-300, 1.02f, 0.80f, 0.55f), new(230, 1.40f, 0.86f, 0.64f), new(480, 1.60f, 0.76f, 0.80f), new(715, 1.45f, 0.62f, 1.12f), new(1000, 1.05f, 0.50f, 1.30f), new(1400, 0.75f, 0.42f, 1.36f)],
