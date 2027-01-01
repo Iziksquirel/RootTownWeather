@@ -48,6 +48,10 @@ public sealed class Air
         (air.Turn, air.Now, air.Was, air.Part) = Weather.At(town, time);
         var shown = only is { } one && town.Can(one) ? only : null;
         if (shown is { } keep) (air.Now, air.Was, air.Part) = keep is Look.Aurora or Look.Rainbow or Look.DoubleRainbow or Look.DiamondDust ? (Look.Clear, Look.Clear, 1) : keep == Look.Finale ? (Look.Fireworks, Look.Fireworks, 1) : (keep, keep, 1);
+        // Nothing may fall or drift before the game's fireworks in Mac Anu. The addon sees when they begin, but the hours are known as well, so it is clear then in any case
+        var quiet = town.Number == Towns.MacAnu.Number ? Weather.Quiet(time) : 0;
+        if (quiet > 0) (air.Was, air.Now, air.Part) = (air.Part >= 0.5f ? air.Now : air.Was, Look.Clear, quiet);
+        if (quiet > 0 && Weather.Show(air.Turn)) air.OwnSky = 1 - Weather.Dimmed(time - air.Turn * Weather.Turn);
         air.Again = shown == Look.Finale;
         air.Began = shown == null ? air.Turn * Weather.Turn : Slum.Picked + Math.Floor((time - Slum.Picked) / Slum.GrassAgain) * Slum.GrassAgain;   // picked by hand it starts then, and over again
         var dims = live is { } since0 ? Weather.Dimmed(since0) : 0;
@@ -55,7 +59,7 @@ public sealed class Air
         {
             // the weather goes, and at the end it comes back; nothing falls or drifts before the game's own sky
             var usual = air.Part >= 0.5f ? air.Now : air.Was;
-            (air.Was, air.Now, air.Part, air.OwnSky) = (usual, Look.Fireworks, dims, 1 - dims);
+            (air.Was, air.Now, air.Part, air.OwnSky) = (usual, Look.Fireworks, dims, Math.Min(air.OwnSky, 1 - dims));
         }
         var show = dims <= 0 && shown == null && (air.Now == Look.Fireworks || air.Was == Look.Fireworks);
         if (show) (air.Start, air.End) = (air.Turn * Weather.Turn + Weather.Dims, air.Turn * Weather.Turn + Weather.Dims + Weather.ShowLasts);
@@ -74,6 +78,7 @@ public sealed class Air
         var night = Math.Clamp(air.Hour.Night * 2 - 1, 0, 1);
         if (town.AuroraSide != null) air.Aurora = air.OwnSky * night * (shown == Look.Aurora || shown == null && Hour.Aurora(air.Hour.Day) ? 1 : 0) * (1 - air.Much(Look.Rain)) * (1 - air.Much(Look.Fog)) * (1 - air.Much(Look.Snow)) * (1 - air.Much(Look.CloudBank)) * (1 - air.Much(Look.Blizzard));
         if (town.Festive) air.DiamondDust = shown == Look.DiamondDust ? 1 : shown == null || shown == Look.Clear ? Glitter(air.Hour) * air.Much(Look.Clear) : 0;
+        air.DiamondDust *= 1 - quiet;
         if (town.RainbowSide != null)
         {
             // after rain, by day: it comes with the first sun and is gone after some minutes

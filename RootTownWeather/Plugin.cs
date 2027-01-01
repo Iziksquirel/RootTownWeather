@@ -59,6 +59,7 @@ public sealed class Plugin : IChaosPlugin
     private readonly Berth _berth = new();
     private (bool On, long Turn) _showsFor;
     private double[] _shows = [];
+    private bool _theirs;                                                 // the game has its own fireworks on, as far as the log knows
     private uint _seen;
     private double _seenAt = double.NegativeInfinity;
     private string? _toneSaid;
@@ -302,6 +303,8 @@ public sealed class Plugin : IChaosPlugin
                 return;
             }
             var air = AirOf(town, time);
+            var theirs = town.Number == Towns.MacAnu.Number ? _game.Show(_ctx.Memory) : null;
+            if (theirs != null != _theirs) _ctx.Log.Info($"the game's fireworks in Mac Anu: {((_theirs = theirs != null) ? $"seen, {theirs:0.0} s after their start" : "over")}");
             Graphics();
             _sky.Ships.Clear();
             if (!town.Cycle)

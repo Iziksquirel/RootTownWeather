@@ -70,6 +70,14 @@ public static class Weather
     /// <summary>How dark the game itself has made Mac Anu's sky after so many seconds.</summary>
     public static float Dimmed(double since) { var part = (float)Math.Clamp(Math.Min(since, Dims + ShowLasts + Dims - since) / Dims, 0, 1); return part * part * (3 - 2 * part); }
 
+    /// <summary>How far Mac Anu's weather has cleared up for the game's show, by the clock alone: all clear at the full hour, and until a minute after the end, should the server be late.</summary>
+    public static float Quiet(double time)
+    {
+        var turn = (long)Math.Floor(time / Turn);
+        var (since, over) = (time - turn * Turn, 2 * Dims + ShowLasts + 60);
+        return Show(turn) ? 1 - Soft(since - over) : Show(turn + 1) ? Soft(since - (Turn - Change)) : 0;
+    }
+
     /// <summary>Whether a turn begins with a show.</summary>
     public static bool Show(long turn) => turn >= NewYear && turn < NewYearOver && (turn - NewYear) % (long)(Every / Turn) == 0;
 
