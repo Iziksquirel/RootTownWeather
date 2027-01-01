@@ -20,8 +20,8 @@ public static class Patter
     private static readonly Lazy<float[][]> Rush = new(() => [MakeRush(0), MakeRush(1)]);
     private static readonly Lazy<float[][]> Drops = new(MakeDrops);
 
-    /// <summary>How much of it there is to hear in a town: a storm's is heavier, and in Fort Ouph, high above the clouds, it is only a murmur from below.</summary>
-    public static float Much(Town town, Air air) => (air.One(Look.Rain) + 1.3f * air.One(Look.Storm)) * (Weather.Over(town) ? 0.35f : 1);
+    /// <summary>How much of it there is to hear in a town: a storm's is heavier, and in Fort Ouph, high above the clouds, there is none.</summary>
+    public static float Much(Town town, Air air) => Weather.Over(town) ? 0 : air.One(Look.Rain) + 1.3f * air.One(Look.Storm);
 
     private static float[] MakeRush(int ear)
     {
