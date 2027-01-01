@@ -7,7 +7,7 @@ A [ChaosGate](https://github.com/dotChaosGate/ChaosGate) plugin for .hack//Epita
 - **The same for everyone:** all players with the plugin see the same sky at the same time.
 - **Δ Mac Anu's clock tower** shows the town's own time and strikes every six hours of it: twelve at noon and midnight, six at six.
 - While Δ Mac Anu has its Christmas town, it gets winter weather.
-- At New Year there are fireworks over Λ Carmina Gadelica, Θ Dun Loireag, Σ Fort Ouph and Ω Lia Fail: ten minutes every three hours, at 12, 3, 6 and 9 o'clock ET, from midnight as January 1, 2027 begins to the last show at 9 PM on January 7. The towns go dark for each show and then back to their usual hour and weather, and Carmina's airship stays at its stop until it is over.
+- At New Year there are fireworks over Λ Carmina Gadelica, Θ Dun Loireag, Σ Fort Ouph and Ω Lia Fail: ten minutes every three hours, at 12, 3, 6 and 9 o'clock ET, from midnight as January 1, 2027 begins to the last show at 9 PM on January 8. The towns go dark for each show and then back to their usual hour and weather, and Carmina's airship stays at its stop until it is over.
 
 It also leaves out the white flash over the whole screen in areas with thunder, and the pale haze on far houses in the root towns.
 

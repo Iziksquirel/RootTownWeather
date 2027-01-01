@@ -59,8 +59,8 @@ public static class Weather
     /// <summary>One in ten of the turns at night has a big meteor shower, over all the towns at once. A night is eight whole turns.</summary>
     public static bool Big(long turn) => Mix(turn, 81) % 10 == 0;
 
-    /// <summary>New Year in the server's time (US Eastern, 5 hours behind UTC then): the shows go from midnight as January 1, 2027, begins to the end of January 7, at the same times in all towns.</summary>
-    public static readonly long NewYear = (long)((new DateTime(2027, 1, 1, 5, 0, 0) - DateTime.UnixEpoch).TotalSeconds / Turn), NewYearOver = NewYear + (long)(7 * 86400 / Turn);
+    /// <summary>New Year in the server's time (US Eastern, 5 hours behind UTC then): the shows go from midnight as January 1, 2027, begins to the end of January 8, at the same times in all towns.</summary>
+    public static readonly long NewYear = (long)((new DateTime(2027, 1, 1, 5, 0, 0) - DateTime.UnixEpoch).TotalSeconds / Turn), NewYearOver = NewYear + (long)(8 * 86400 / Turn);
     /// <summary>A show every three hours. The town goes dark, Dims seconds later the first shell goes up, ShowLasts later it is over, and in Dims seconds the town is as usual again, ten minutes in all.</summary>
     public const double Every = 3 * 3600, Dims = 5, ShowLasts = 590;
 
