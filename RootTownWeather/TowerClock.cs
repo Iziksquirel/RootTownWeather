@@ -9,7 +9,7 @@ public sealed partial class Sky
     private static readonly Vector3 Dial = new(0, -6349, 1328);
     private const int ClockCorners = 2 * 18 + 2 * 24;
 
-    /// <summary>The town's time in hours, 0 to 24. A day and a night of 9 hours count as 24, noon is the middle of the day.</summary>
+    /// <summary>The town's time in hours, 0 to 24. A day and a night of 3 hours count as 24, noon is the middle of the day.</summary>
     public static double TownTime(double time) => ((Hour.At(time).SinceSunrise - Hour.Noon) / Hour.Whole * 24 + 12 + 24) % 24;
 
     private void Clock(Camera camera, double time, Air air)

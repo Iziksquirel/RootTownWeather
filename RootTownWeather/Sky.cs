@@ -57,8 +57,10 @@ public sealed record Town(int Number, string Name, Vector2 Middle, float Wide, f
         Look.Fog or Look.CloudBank => false,                              // no fog any more
         _ when Relic || Slum => Relic && look == Look.Storm || Fires != null && look is Look.Fireworks or Look.Finale || Array.Exists(Turns!, t => t.Look == look),
         Look.BigShower => !Festive,
+        Look.Meteors => true,
+        Look.MilkyWay => Weather.Over(this) || Weather.Under(this),
         Look.Fireworks or Look.Finale => Fires != null,
-        Look.Fireflies or Look.BlueFireflies => Weather.Under(this),
+        Look.Fireflies or Look.BlueFireflies or Look.PinkFireflies or Look.RainbowFireflies => Weather.Under(this),
         Look.Storm => Weather.Over(this) || Weather.Under(this),
         Look.DiamondDust => Festive,
         Look.Aurora => AuroraSide != null,
@@ -449,7 +451,9 @@ public sealed partial class Sky
             if (!rare) away = from * Vector3.Dot(from, source) - source;  // straight away from the source, along the sky
             if (away.LengthSquared() < 0.02f) continue;
             var run = Vector3.Normalize(away) * ((fire ? 0.55f : 0.30f) + 0.25f * U(8));
-            Streak(town, camera, from, run, t, (float)(Step / length), clear * (0.65f + 0.35f * U(9)), fire);
+            // over Fort Ouph, and so over Dun Loireag below it, some are blue
+            var blue = !rare && !fire && (Weather.Over(town) || Weather.Under(town)) && U(12) < 0.35f;
+            Streak(town, camera, from, blue ? run * 1.3f : run, t, (float)(Step / length), blue ? clear : clear * (0.65f + 0.35f * U(9)), fire, blue ? new(0.10f, 0.42f, 1) : null, blue ? 1.35f : 1);
         }
     }
 

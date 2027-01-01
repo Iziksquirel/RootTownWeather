@@ -130,7 +130,7 @@ public sealed partial class Sky
         var (bank, storm) = (air.Much(Look.CloudBank), air.Under ? 0 : air.Much(Look.Storm));
         var above = air.Under ? air.Much(Look.Storm) : 0;
         var (rainy, snowy, misty) = (air.Below(Look.Rain), air.Below(Look.Snow), air.Below(Look.Fog));    // what lies below Fort Ouph
-        var (wind, sunny, flies) = (air.Much(Look.Wind), air.Much(Look.Sunbeams), air.Much(Look.Fireflies) + air.Much(Look.BlueFireflies));
+        var (wind, sunny, flies) = (air.Much(Look.Wind), air.Much(Look.Sunbeams), air.Much(Look.Fireflies) + air.Much(Look.BlueFireflies) + air.Much(Look.PinkFireflies) + air.Much(Look.RainbowFireflies));
         var towers = storm + rainy;
         var covered = Math.Clamp(rain + snow + 0.92f * fog, 0, 1);
         var stars = Math.Clamp(hour.Night * 1.8f - 0.8f, 0, 1) * (1 - covered) * (1 - bank) * air.OwnSky;
@@ -139,6 +139,8 @@ public sealed partial class Sky
             - (rain > 0 ? Drops * 3 : 0) - (snow > 0 ? Flakes * 6 : 0) - (fog > 0 || bank > 0 ? FogCorners : 0) - (towers > 0 ? StormCorners : 0) - (above > 0 ? BoltCorners : 0) - (misty > 0 ? SeaCorners : 0) - (wind > 0 && !air.Over ? LeafCorners : 0) - 36;
         var big = air.Much(Look.BigShower);
         if (big > 0) rest -= BigCorners;
+        var meteors = Weather.InSky(town, air, Look.Meteors);
+        if (meteors > 0.019f) rest -= MeteorCorners - 36;
         var lights = air.Dark > 0.3f && (Math.Max(fog, bank) > 0.02f || town.Fronts.Length > 0 || town.ClearGlow > 0);
         if (lights) rest -= FogLightCorners;
         if (air.Dark > 0.02f) rest -= GateCorners;
@@ -152,7 +154,8 @@ public sealed partial class Sky
         if (stars > 0.01f)
         {
             Stars(town, camera, time, stars * (1 - 0.25f * air.Aurora), Math.Min(rest, 4600));
-            Meteors(town, camera, time, air.Turn, 0, stars);
+            Meteors(town, camera, time, air.Turn, meteors, stars);
+            if (Weather.InSky(town, air, Look.MilkyWay) is > 0.01f and var milky) Lights(room => MilkyWay(town, camera, time, milky * stars * (1 - 0.5f * air.Aurora), room / 2));
             if (big > 0.01f) BigShower(town, camera, time, air, big, stars);
         }
         if (air.Now == Look.Fireworks || air.Was == Look.Fireworks) Lights(room => Fireworks(town, camera, time, air, room - (fort ? FortCorners : 0)));
@@ -198,7 +201,12 @@ public sealed partial class Sky
         if (lights) FogLights(town, camera, time, air, Math.Max(fog, bank), Free - 36 - (rain > 0 ? Drops * 3 : 0) - (snow > 0 ? Flakes * 6 : 0));
         if (rain > 0.01f) Rounded((round, room) => Rain(camera, time, rain, air.Lit(new(0.80f, 0.86f, 0.93f), new(0.36f, 0.42f, 0.56f)), round, room));
         if (wind > 0.01f && !air.Over) Rounded((round, room) => Wind(camera, time, wind, air.Lit(new(1, 1, 1), new(0.42f, 0.48f, 0.66f)), round, room));
-        if (flies > 0.01f) Lights(room => Fireflies(camera, time, flies, Vector3.Lerp(new(0.80f, 1, 0.28f), new(0.25f, 0.62f, 1), air.Much(Look.BlueFireflies) / flies), room));
+        if (flies > 0.01f) 
+        {
+            var (blue, pink, all) = (air.Much(Look.BlueFireflies) / flies, air.Much(Look.PinkFireflies) / flies, air.Much(Look.RainbowFireflies) / flies);
+            var colour = new Vector3(0.80f, 1, 0.28f) * Math.Max(0, 1 - blue - pink) + new Vector3(0.25f, 0.62f, 1) * blue + new Vector3(1, 0.34f, 0.72f) * pink;
+            Lights(room => Fireflies(camera, time, flies, colour, all, room));
+        }
         if (snow > 0.01f) Rounded((round, room) => Snow(camera, time, snow, air.Lit(new(1, 1, 1), new(0.52f, 0.58f, 0.76f)), round, room));
         // the far ones first, the near ones over them; those have the room that was always theirs
         void Rounded(Action<int, int> draw)

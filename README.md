@@ -2,12 +2,12 @@
 
 A [ChaosGate](https://github.com/dotChaosGate/ChaosGate) plugin for .hack//Epitaph. It gives the root towns weather, and day and night, on your own screen.
 
-- **Day and night:** a day and a night last 4 hours each, with half an hour of dusk and of dawn between them. At night the shops, the lamps and some windows light up. Λ Carmina Gadelica and Ω Lia Fail stay at night, as they always were.
+- **Day and night:** a day and a night last 1 hour each, with half an hour of dusk and of dawn between them. At night the shops, the lamps and some windows light up. Λ Carmina Gadelica and Ω Lia Fail stay at night, as they always were.
 - **Weather:** each town has its own, and it changes every half hour or so. Some of it is common, some is rare, and it is meant to be a surprise.
 - **The same for everyone:** all players with the plugin see the same sky at the same time.
 - **Δ Mac Anu's clock tower** shows the town's own time and strikes every six hours of it: twelve at noon and midnight, six at six.
 - While Δ Mac Anu has its Christmas town, it gets winter weather.
-- At New Year there are fireworks over Λ Carmina Gadelica, Θ Dun Loireag, Σ Fort Ouph and Ω Lia Fail: ten minutes every three hours, at 12, 3, 6 and 9 o'clock ET, from midnight as January 1, 2027 begins to the last show at 9 PM on January 8. The towns go dark for each show and then back to their usual hour and weather, and Carmina's airship stays at its stop until it is over.
+- At New Year there are fireworks over Λ Carmina Gadelica, Θ Dun Loireag, Σ Fort Ouph and Ω Lia Fail: ten minutes every three hours, at 12, 3, 6 and 9 o'clock ET, from midnight as January 1, 2027 begins to the last show at 9 PM on January 8. The night begins with each show, and the sky stays free of rain and clouds for the rest of that half hour, and Carmina's airship stays at its stop until it is over.
 
 It also leaves out the white flash over the whole screen in areas with thunder, and the pale haze on far houses in the root towns.
 
@@ -17,7 +17,7 @@ They are in the plugin's settings, and on the AddOns page if you have the [AddOn
 
 - **Weather:** everything in the root towns on or off.
 - **Constellations:** the element symbols that sometimes show up in Λ Carmina Gadelica's sky.
-- **Clock:** a digital clock right under the map, in fields and dungeons too. **Clock time** picks what it shows: TWT (The World Time, the root towns' own, where a day takes 9 real hours), your Local Time, or the Server Time (US Eastern; the BBS shows UTC). It takes on Custom HUD's look if you use that. Drag it anywhere while the ChaosGate menu is open; until then it sits under the map, also under the one from Area Map. It hides together with the map (right stick), and stays while Area Map shows its big map. It can also be set to show only in the menu: then it comes up with the main menu, even when the map is hidden, and is gone otherwise.
+- **Clock:** a digital clock right under the map, in fields and dungeons too. **Clock time** picks what it shows: TWT (The World Time, the root towns' own, where a day takes 3 real hours), your Local Time, or the Server Time (US Eastern; the BBS shows UTC). It takes on Custom HUD's look if you use that. Drag it anywhere while the ChaosGate menu is open; until then it sits under the map, also under the one from Area Map. It hides together with the map (right stick), and stays while Area Map shows its big map. It can also be set to show only in the menu: then it comes up with the main menu, even when the map is hidden, and is gone otherwise.
 - **Rain and fireworks sound:** Normal, Loud, Off or Quiet, on top of the game's effects volume.
 - **Thunder flash:** the game's white flash in areas with thunder. It is off unless you turn it on.
 - **Rain and snow, Lightning, Night lights, Nights:** how heavy it looks on your screen. Less of what comes down or none of it, softer lightning and lamps or none, and nights that are less dark. The weather itself stays the same for everyone.

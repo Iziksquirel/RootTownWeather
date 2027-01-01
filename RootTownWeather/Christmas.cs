@@ -31,7 +31,8 @@ public sealed partial class Sky
         // turned to where many lights are, because they had taken the room. What is left goes to the lights, those that matter most first
         var least = Math.Clamp(covered * 3, 0, 1);
         var starRoom = stars > 0.01f ? (int)((air.Aurora > 0.01f ? 1700 : 2500) - 900 * least) : 0;
-        var sky = starRoom + (stars > 0.01f ? 36 : 0) + (night > 0.05f ? NightCorners : 0) + (air.Aurora > 0.01f ? AuroraCorners : 0) + (hour.Gold > 0.01f ? GlowCorners : 0) + (covered > 0.01f ? GreyCorners : 0);
+        var (meteors, trails) = (air.Much(Look.Meteors), air.Much(Look.Meteors) > 0.019f ? MeteorCorners : 36);
+        var sky = starRoom + (stars > 0.01f ? trails : 0) + (night > 0.05f ? NightCorners : 0) + (air.Aurora > 0.01f ? AuroraCorners : 0) + (hour.Gold > 0.01f ? GlowCorners : 0) + (covered > 0.01f ? GreyCorners : 0);
         var falls = storm > 0.01f ? night > 0.05f ? 2200 : 4000 : snow > 0.01f ? night > 0.05f ? 2400 : 4200 : dust > 0.01f ? 1100 : 0;
         _parts.Clear();
         _parts.Add((1, 0, Corners.Count));                                // the clock on the tower, drawn before
@@ -59,10 +60,10 @@ public sealed partial class Sky
         most = GameSkyMost + LightsMost;
         if (night > 0.05f) Part(0, NightCorners, NightCorners, _ => NightSky(town, camera, night * (1 - 0.4f * covered)));
         if (starRoom > 0)
-            Part(2, starRoom + 36, 0, _ =>
+            Part(2, starRoom + trails, 0, _ =>
             {
                 Stars(town, camera, time, stars * (1 - 0.25f * air.Aurora), starRoom);
-                Meteors(town, camera, time, air.Turn, 0, stars);
+                Meteors(town, camera, time, air.Turn, meteors, stars);
             });
         if (air.Aurora > 0.01f) Part(3, AuroraCorners, AuroraCorners, _ => Aurora(town, camera, time, air.Aurora));
         if (hour.Gold > 0.01f) Part(4, GlowCorners, GlowCorners, _ => Glow(town, camera, hour, 0.7f * (1 - 0.85f * covered)));

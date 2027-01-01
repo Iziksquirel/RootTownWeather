@@ -39,6 +39,8 @@ public sealed class Air
     public float Festive;
     /// <summary>How much of this addon's own sky there is. None while the game has a sky of its own there, which lies behind it.</summary>
     public float OwnSky = 1;
+    /// <summary>The look was picked in the settings, so it is just that.</summary>
+    public bool Picked;
     internal float One(Look look) => (Now == look ? Part : 0) + (Was == look ? 1 - Part : 0);
 
     /// <summary>Works it out. Only = a look to keep, kept = a time of day to keep (0 = by the clock). Live = how many seconds the game's own dark sky over this town has lasted.</summary>
@@ -47,6 +49,7 @@ public sealed class Air
         var air = new Air { Hour = Hour.At(time), Under = Weather.Under(town), Over = Weather.Over(town) };
         (air.Turn, air.Now, air.Was, air.Part) = Weather.At(town, time);
         var shown = only is { } one && town.Can(one) ? only : null;
+        air.Picked = shown != null;
         if (shown is { } keep) (air.Now, air.Was, air.Part) = keep is Look.Aurora or Look.Rainbow or Look.DoubleRainbow or Look.DiamondDust ? (Look.Clear, Look.Clear, 1) : keep == Look.Finale ? (Look.Fireworks, Look.Fireworks, 1) : (keep, keep, 1);
         // Nothing may fall or drift before the game's fireworks in Mac Anu. The addon sees when they begin, but the hours are known as well, so it is clear then in any case
         var quiet = town.Number == Towns.MacAnu.Number ? Weather.Quiet(time) : 0;
@@ -95,7 +98,7 @@ public sealed class Air
     {
         if (h.Night > 0.99f || Weather.Mix(h.Evening ? h.Day - 1 : h.Day, 91) % 10 >= 7) return 0;
         var since = h.SinceSunrise > Hour.Whole / 2 ? h.SinceSunrise - Hour.Whole : h.SinceSunrise;
-        return (float)(Math.Clamp((since + 1100) / 700, 0, 1) * Math.Clamp((4500 - since) / 1200, 0, 1));
+        return (float)(Math.Clamp((since + 1100) / 700, 0, 1) * Math.Clamp((2700 - since) / 900, 0, 1));
     }
 
     /// <summary>What the town's colours are multiplied with. Flash = lightning, 0 to 1.</summary>

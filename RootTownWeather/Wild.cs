@@ -169,7 +169,7 @@ public sealed partial class Sky
     }
 
     // Small lights that wander over the whole town, glow up and go out again. Each has a square of its own, so they are spread evenly and never come in a swarm
-    private void Fireflies(Camera camera, double time, float much, Vector3 colour, int room)
+    private void Fireflies(Camera camera, double time, float much, Vector3 usual, float rainbow, int room)
     {
         const float cell = 540, reach = 11500;
         const int half = (int)(reach / cell);
@@ -192,6 +192,8 @@ public sealed partial class Sky
                 var seen = 2300 + 10000 * U(222) * U(222) * U(222);
                 glow *= Math.Clamp((much - 0.8f * U(211)) * 5, 0, 1) * Math.Clamp((seen - far) / 900 + 1, 0, 1) * (1 - 0.35f * Math.Clamp(far / 11000, 0, 1));
                 if (glow < 0.02f) continue;
+                // with all the colours each has its own, and goes slowly on from it
+                var colour = rainbow > 0 ? Vector3.Lerp(usual, Hue(U(223) + t * (0.012f + 0.02f * U(224))), rainbow) : usual;
                 var (big, core) = (MathF.Max(20 + 10 * U(217), far * 0.0125f), MathF.Max(2.4f, far * 0.0023f));
                 var (sides, first) = (far > 2600 ? 5 : FlySides, Corners.Count);
                 Corner G(int k) { var (s, c) = MathF.SinCos(k * MathF.Tau / sides); return At(at + camera.Right * (c * big) + camera.Up * (s * big), colour, 0); }
@@ -201,5 +203,12 @@ public sealed partial class Sky
                 Four(At(at - r, hot, glow), At(at + u, hot, glow), At(at + r, hot, glow), At(at - u, hot, glow));
                 Moved(first, Flown(t) - Flown(t - (float)Step));
             }
+    }
+
+    // A bright colour of the rainbow, 0 to 1 once round
+    private static Vector3 Hue(float at)
+    {
+        static float Of(float x) => 0.22f + 0.78f * Math.Clamp(MathF.Abs((x - MathF.Floor(x)) * 6 - 3) - 1, 0, 1);
+        return new(Of(at), Of(at + 2 / 3f), Of(at + 1 / 3f));
     }
 }

@@ -2,7 +2,7 @@ namespace RootTownWeather;
 
 /// <summary>What the sky can do. Fog and CloudBank don't come any more (Of). Aurora, Rainbow, DiamondDust and Finale (of the fireworks) are not weather of their own: they are worked out on top of it.</summary>
 public enum Look { Clear, Meteors, Fog, HugeMoon, RedMoon, Rain, Snow, CloudBank, Storm, Aurora, Rainbow, BigShower, Blizzard, DiamondDust, Wind, Sunbeams, Fireflies, BlueFireflies, BlueMoon, DoubleRainbow, NightClouds, Fireworks, Finale
-    , EmberWind, StarRain, GoddessLight, CannonEcho, CodeRain, DeletedData, SquareFireworks, BorrowedSky, Unfinished, MadGrass
+    , EmberWind, StarRain, GoddessLight, CannonEcho, CodeRain, DeletedData, SquareFireworks, BorrowedSky, Unfinished, MadGrass, PinkFireflies, RainbowFireflies, MilkyWay
 }
 
 /// <summary>
@@ -20,9 +20,30 @@ public static class Weather
     /// <summary>The weather of a turn in a town. There is no fog in any town any more: its turns are clear, so everything else keeps its time.</summary>
     public static Look Of(Town town, long turn)
     {
+        if (Show(turn)) return AfterShow(town, turn);
         var look = Usual(town, turn);
-        // the Mad Grass takes its time from the start of a turn on, so it doesn't come where a show is then
-        return look is Look.Fog or Look.CloudBank || look == Look.MadGrass && Show(turn) ? Look.Clear : look;
+        return look is Look.Fog or Look.CloudBank ? Look.Clear : look;
+    }
+
+    /// <summary>The twenty minutes between a show and the night's other turn: something under a clear sky, never rain or clouds. Shooting stars over the towns, now and then a big shower,
+    /// over Fort Ouph the Milky Way every other time, and in Dun Loireag mostly fireflies under the same sky (InSky).</summary>
+    private static Look AfterShow(Town town, long turn)
+    {
+        var (which, seldom) = ((int)(Mix(turn, 111) % 20), Mix(turn, 110) % 300);
+        if (town.Relic) return which < 10 ? Look.StarRain : Look.GoddessLight;
+        if (town.Slum) return which < 7 ? Look.SquareFireworks : which < 14 ? Look.BorrowedSky : Look.Unfinished;
+        if (Big(turn) && !town.Festive) return Look.BigShower;
+        if (Under(town)) return seldom == 0 ? Look.PinkFireflies : seldom == 1 ? Look.RainbowFireflies : which < 10 ? Look.Fireflies : which < 15 ? Look.BlueFireflies : Look.Clear;
+        if (Over(town)) return which % 2 == 0 ? Look.Meteors : Look.MilkyWay;
+        if (town.Turns == null) return which switch { 0 => Look.HugeMoon, 1 => Look.RedMoon, 2 => Look.BlueMoon, _ => Look.Meteors };
+        return Look.Meteors;
+    }
+
+    /// <summary>How much there is of a look that is only in the sky, 0 to 1. Dun Loireag lies under the same sky as Fort Ouph, so what is over the one is over the other too, also above fireflies.</summary>
+    public static float InSky(Town town, Air air, Look what)
+    {
+        bool There(Look look, long turn) => look == what || Under(town) && !air.Picked && look is (Look.Clear or Look.Fireflies or Look.BlueFireflies or Look.PinkFireflies or Look.RainbowFireflies) && Of(Towns.FortOuph, turn) == what;
+        return (There(air.Now, air.Turn) ? air.Part : 0) + (There(air.Was, air.Turn - 1) ? 1 - air.Part : 0);
     }
 
     /// <summary>The weather of a turn in a town: how many of 20 turns each one has.</summary>
@@ -35,9 +56,17 @@ public static class Weather
         }
         if (!town.Festive && Big(turn) && (town.Turns == null || Hour.At((turn + 0.5) * Turn).Night > 0.99f)) return Look.BigShower;
         if (town.Turns == null) return Of(turn);
-        if (Over(town)) return Of(Towns.DunLoireag, turn) switch { Look.Fireflies or Look.BlueFireflies => Look.Clear, var look => look };
         var night = Hour.At((turn + 0.5) * Turn).Night;
+        // Fort Ouph has no fireflies. Under the clear sky of a night it has shooting stars in two of five turns and the Milky Way in two
+        if (Over(town))
+            return Of(Towns.DunLoireag, turn) switch
+            {
+                Look.Clear or Look.Fireflies or Look.BlueFireflies or Look.PinkFireflies or Look.RainbowFireflies => night < 0.99f ? Look.Clear : (Mix(turn, 112) % 5) switch { < 2 => Look.Meteors, < 4 => Look.MilkyWay, _ => Look.Clear },
+                var look => look,
+            };
         // Of the turns at night one in ten has fireflies and one in ten blue ones; big meteor showers have had one in ten already
+        // And one in three hundred has pink ones, one in three hundred some of every colour
+        if (Under(town) && night > 0.99f && Mix(turn, 110) % 300 is < 2 and var seldom) return seldom == 0 ? Look.PinkFireflies : Look.RainbowFireflies;
         if (Under(town) && night > 0.99f && Mix(turn, 109) % 9 is < 2 and var kind) return kind == 0 ? Look.Fireflies : Look.BlueFireflies;
         var at = (int)(Mix(turn, 100 + town.Key) % 20);
         foreach (var (look, many) in town.Turns) if ((at -= many) < 0) return look == Look.Sunbeams && night > 0.2f ? Look.Clear : look;
@@ -56,7 +85,7 @@ public static class Weather
         return (from, from + 60 * (9 + 5 * Unit(Mix(turn, 108))));
     }
 
-    /// <summary>One in ten of the turns at night has a big meteor shower, over all the towns at once. A night is eight whole turns.</summary>
+    /// <summary>One in ten of the turns at night has a big meteor shower, over all the towns at once. A night is two whole turns.</summary>
     public static bool Big(long turn) => Mix(turn, 81) % 10 == 0;
 
     /// <summary>New Year in the server's time (US Eastern, 5 hours behind UTC then): the shows go from midnight as January 1, 2027, begins to the end of January 8, at the same times in all towns.</summary>
@@ -99,7 +128,7 @@ public static class Weather
     {
         var turn = (long)Math.Floor(time / Turn);
         var since = time - turn * Turn;
-        // A show takes the first minutes of its turn: the town goes dark, and after it all is as it would have been
+        // A show takes the first minutes of its turn: after it comes what goes with a clear sky
         if (town.Fires != null && Show(turn))
         {
             var before = Of(town, turn - 1) is var b && b == Look.MadGrass ? Look.Clear : b;

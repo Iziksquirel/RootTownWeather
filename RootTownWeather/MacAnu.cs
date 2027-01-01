@@ -101,6 +101,9 @@ public sealed partial class Sky
     {
         const float bars = 7500;                                          // nearer than this with their bars
         var since = (float)(air.Hour.SinceSunrise - Hour.Light - Hour.Between);   // since it got dark; dusk is before that
+        // The windows were given their times for a night of four hours; they keep their share of a shorter one
+        const float asPlanned = 4 * 3600, night4 = (float)Hour.Light;
+        if (since > 0) since = since < night4 ? since * asPlanned / night4 : since + asPlanned - night4;
         var most = Corners.Count + room;
         for (var pass = 0; pass < 3; pass++)                              // the near ones first, in case not all fit
             foreach (var p in panes)
