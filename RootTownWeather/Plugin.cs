@@ -56,6 +56,7 @@ public sealed class Plugin : IChaosPlugin
     private bool _clockBroken;
     private double? _clockMoved;
     private readonly Clouds _clouds = new();
+    private readonly Snowfall _snowfall = new();
     private readonly Berth _berth = new();
     private (bool On, long Turn) _showsFor;
     private double[] _shows = [];
@@ -107,6 +108,7 @@ public sealed class Plugin : IChaosPlugin
         _thunder.Dispose();
         _far.Dispose();
         _clouds.Dispose();
+        _snowfall.Dispose();
         _berth.Dispose();
         _tone.Dispose();
         _game.Dispose();
@@ -269,7 +271,7 @@ public sealed class Plugin : IChaosPlugin
         if (_thunder.Keep(_ctx.Memory, _config.NoFlash) is { } flash) _ctx.Log.Info($"the screen flash of thunder: {flash}");
         if (_clouds.Keep(_ctx.Memory, _config.On && !_broken) is { } clouds) _ctx.Log.Info($"Dun Loireag's clouds: {clouds}");
         Shows();
-        if (_broken) { _far.Keep(_ctx.Memory, false); _berth.Keep(_ctx.Memory, false); return; }
+        if (_broken) { _snowfall.Keep(_ctx.Memory, false); _far.Keep(_ctx.Memory, false); _berth.Keep(_ctx.Memory, false); return; }
         try
         {
             if (_game.Install(_ctx.Memory) is { } said)
@@ -291,6 +293,7 @@ public sealed class Plugin : IChaosPlugin
             }
             _here = camera != null ? Towns.Of(number, festive) : null;
             if (_here is { Slum: true }) { if (Slum.Picked == 0) Slum.Picked = Now; Grass.Ask(Path.GetDirectoryName(Environment.ProcessPath)); }
+            if (_snowfall.Keep(_ctx.Memory, _config.On && Snowfall.InTheWay(_here, Now, _here is { Festive: true } ? _game.Show(_ctx.Memory) : null)) is { } snow) _ctx.Log.Info($"the game's own snow in Mac Anu: {snow}");
             var town = _config.On ? _here : null;
             if (_far.Keep(_ctx.Memory, town != null) is { } far && _farSaid.Add(far)) _ctx.Log.Info($"banners and the like in the root towns: {far}");
             var time = Now;
