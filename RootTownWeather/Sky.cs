@@ -312,6 +312,8 @@ public sealed partial class Sky
             var bright = Math.Clamp(light * 1.6f - s.Start, 0, 1) * s.Light;   // the bright ones come first
             if (bright <= 0 || s.Way.Z < town.Low) continue;
             var way = town.Pin(camera.Eye, s.Way);
+            // The game's own fireworks in Mac Anu come along with the camera, so the stars do as well for as long, or the fireworks would slide over them as the player walks
+            if (_ownSky < 1) way = Vector3.Normalize(Vector3.Lerp(s.Way, way, _ownSky));
             if (!camera.Facing(way)) continue;
             if (Corners.Count > room) break;                              // the faintest are last
             bright *= 1 + (s.Size > 34 ? 0.22f : 0.12f) * (float)Math.Sin(time * s.Speed % Math.Tau + s.Start * 40);

@@ -133,7 +133,7 @@ public sealed partial class Sky
         var (wind, sunny, flies) = (air.Much(Look.Wind), air.Much(Look.Sunbeams), air.Much(Look.Fireflies) + air.Much(Look.BlueFireflies) + air.Much(Look.PinkFireflies) + air.Much(Look.RainbowFireflies));
         var towers = storm + rainy;
         var covered = Math.Clamp(rain + snow + 0.92f * fog, 0, 1);
-        var stars = Math.Clamp(hour.Night * 1.8f - 0.8f, 0, 1) * (1 - covered) * (1 - bank) * air.OwnSky;
+        var stars = Math.Clamp(hour.Night * 1.8f - 0.8f, 0, 1) * (1 - covered) * (1 - bank);          // they stay during the game's own show in Mac Anu, whose sky has none
         if (town.Number == Towns.DunLoireag.Number) stars *= 1 - Tone.Candle;  // an addon with a night of its own has its own stars there
         var rest = GameSkyMost - (town.Canals ? ClockCorners : 0) - (hour.Gold > 0 ? GlowCorners : 0) - (covered > 0 || bank > 0 ? GreyCorners : 0) - (air.Aurora > 0 ? AuroraCorners : 0) - (air.Rainbow > 0 ? BowCorners : 0)
             - (rain > 0 ? Drops * 3 : 0) - (snow > 0 ? Flakes * 6 : 0) - (fog > 0 || bank > 0 ? FogCorners : 0) - (towers > 0 ? StormCorners : 0) - (above > 0 ? BoltCorners : 0) - (misty > 0 ? SeaCorners : 0) - (wind > 0 && !air.Over ? LeafCorners : 0) - 36;
@@ -154,7 +154,8 @@ public sealed partial class Sky
         if (stars > 0.01f)
         {
             Stars(town, camera, time, stars * (1 - 0.25f * air.Aurora), Math.Min(rest, 4600));
-            Meteors(town, camera, time, air.Turn, meteors, stars);
+            stars *= air.OwnSky;
+            if (stars > 0.01f) Meteors(town, camera, time, air.Turn, meteors, stars);
             if (Weather.InSky(town, air, Look.MilkyWay) is > 0.01f and var milky) Lights(room => MilkyWay(town, camera, time, milky * stars * (1 - 0.5f * air.Aurora), room / 2));
             if (big > 0.01f) BigShower(town, camera, time, air, big, stars);
         }

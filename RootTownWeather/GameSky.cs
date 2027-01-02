@@ -207,6 +207,7 @@ internal sealed unsafe class GameSky : IDisposable
         // the game counts from the PC's own counter, as Stopwatch does: whole seconds and billionths
         var known = BitConverter.ToInt64(b) + BitConverter.ToUInt32(b[8..]) / 1e9;
         var since = BitConverter.ToDouble(b[(SecondsAt - KnownAt)..]) + System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency - known;
+        if (since < -4e9) since += (1L << 62) / 1e9;                     // and it puts so many billionths on top
         return since is >= 0 and < Weather.Dims + Weather.ShowLasts + Weather.Dims ? since : null;
     }
 

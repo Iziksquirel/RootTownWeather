@@ -25,7 +25,7 @@ public sealed partial class Sky
         var covered = Math.Clamp(snow + storm, 0, 1);
         var night = hour.Night;
         var dark = Math.Clamp(night * 1.6f - 0.3f, 0, 1);
-        var stars = Math.Clamp(night * 1.8f - 0.8f, 0, 1) * (1 - covered) * air.OwnSky;
+        var stars = Math.Clamp(night * 1.8f - 0.8f, 0, 1) * (1 - covered);                       // they stay during the game's own show, whose sky has none
 
         // The sky and what falls have their room first, and always the same, wherever the player looks: else there were clouds instead of stars as soon as he
         // turned to where many lights are, because they had taken the room. What is left goes to the lights, those that matter most first
@@ -63,7 +63,7 @@ public sealed partial class Sky
             Part(2, starRoom + trails, 0, _ =>
             {
                 Stars(town, camera, time, stars * (1 - 0.25f * air.Aurora), starRoom);
-                Meteors(town, camera, time, air.Turn, meteors, stars);
+                if (air.OwnSky > 0.01f) Meteors(town, camera, time, air.Turn, meteors, stars * air.OwnSky);
             });
         if (air.Aurora > 0.01f) Part(3, AuroraCorners, AuroraCorners, _ => Aurora(town, camera, time, air.Aurora));
         if (hour.Gold > 0.01f) Part(4, GlowCorners, GlowCorners, _ => Glow(town, camera, hour, 0.7f * (1 - 0.85f * covered)));
