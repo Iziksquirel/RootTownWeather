@@ -6,8 +6,8 @@ internal sealed class Rumble() : Speaker("thunder")
     protected override long Samples => long.MaxValue;
     protected override void Fill(long at, Span<short> into, Ear from, Ear to) => Roll.Fill(at, into, from, to, _strikes);
     private volatile Func<double, double, IEnumerable<(double At, float Far, ulong Seed, System.Numerics.Vector3 Place)>> _strikes = Sky.Strikes;
-    /// <summary>time = the clock that the lightning goes by; loud = 0 to 1.</summary>
-    public void Hear(double time, Camera camera, float loud, Func<double, double, IEnumerable<(double At, float Far, ulong Seed, System.Numerics.Vector3 Place)>>? strikes = null) { _strikes = strikes ?? Sky.Strikes; Go(time, new(camera, loud)); }
+    /// <summary>time = the clock that the lightning goes by; loud = 0 to 1, times how loud the player wants it.</summary>
+    public void Hear(double time, Camera camera, float loud, Func<double, double, IEnumerable<(double At, float Far, ulong Seed, System.Numerics.Vector3 Place)>>? strikes = null) { if (loud <= 0) return; _strikes = strikes ?? Sky.Strikes; Go(time, new(camera, loud)); }
 }
 
 /// <summary>The sound itself, made from noise.</summary>
@@ -64,6 +64,6 @@ public static class Roll
                 sum[2 * i + 1] += loud * (right + (right2 - right) * part);
             }
         }
-        for (var i = 0; i < into.Length; i++) into[i] = (short)(Math.Clamp(sum[i], -1, 1) * 32767);
+        for (var i = 0; i < into.Length; i++) into[i] = (short)((MathF.Abs(sum[i]) <= 0.6f ? sum[i] : MathF.CopySign(0.6f + 0.38f * MathF.Tanh((MathF.Abs(sum[i]) - 0.6f) / 0.38f), sum[i])) * 32767);
     }
 }

@@ -18,7 +18,7 @@ They are in the plugin's settings, and on the AddOns page if you have the [AddOn
 - **Weather:** everything in the root towns on or off.
 - **Constellations:** the element symbols that sometimes show up in Λ Carmina Gadelica's sky.
 - **Clock:** a digital clock right under the map, in fields and dungeons too. **Clock time** picks what it shows: TWT (The World Time, the root towns' own, where a day takes 3 real hours), your Local Time, or the Server Time (US Eastern; the BBS shows UTC). It takes on Custom HUD's look if you use that. Drag it anywhere while the ChaosGate menu is open; until then it sits under the map, also under the one from Area Map. It hides together with the map (right stick), and stays while Area Map shows its big map. It can also be set to show only in the menu: then it comes up with the main menu, even when the map is hidden, and is gone otherwise.
-- **Rain and fireworks sound:** Normal, Loud, Off or Quiet, on top of the game's effects volume.
+- **Sound volume:** a slider from off to 200% for the plugin's own sounds (rain, thunder, bell, fireworks), on top of the game's effects volume.
 - **Thunder flash:** the game's white flash in areas with thunder. It is off unless you turn it on.
 - **Rain and snow, Lightning, Night lights, Nights:** how heavy it looks on your screen. Less of what comes down or none of it, softer lightning and lamps or none, and nights that are less dark. The weather itself stays the same for everyone.
 - **Back to default**

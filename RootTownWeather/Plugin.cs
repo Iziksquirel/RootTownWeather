@@ -18,7 +18,9 @@ public sealed class Config
     public bool ClockInMenu { get; set; }
     /// <summary>What the clock shows: 0 The World Time, 1 the time of the player's PC, 2 the server's (US Eastern).</summary>
     public int ClockTime { get; set; }
-    /// <summary>How loud the fireworks and the rain are: 0 normal, 1 loud, 2 off, 3 quiet.</summary>
+    /// <summary>How loud this addon's own sounds are, in percent: rain, thunder, bell and fireworks.</summary>
+    public int Volume { get; set; } = 100;
+    /// <summary>From before there was Volume: 1 loud, 2 off, 3 quiet.</summary>
     public int Fireworks { get; set; }
     /// <summary>How it looks on this screen, never which weather there is. The first three: 0 all of it, 1 less, 2 none; the nights: 0 dark, 1 brighter.</summary>
     public int Falling { get; set; }
@@ -84,13 +86,13 @@ public sealed class Plugin : IChaosPlugin
             $"Clock\t{ClockText}\t{ClockHelp}",
             $"Clock time\t{ClockTimeText}\t{(_config.ClockTime == 1 ? "Your PC's own time" : _config.ClockTime == 2 ? "US Eastern" : "The World Time, the towns' own")}",
             $"Thunder flash\t{AddOnsEntry.OnOff(!_config.NoFlash)}\tWhite screen at lightning in thunder areas",
-            $"Rain and fireworks sound\t{FireworksVolumes[FireworksVolume].Name}\tFollows the game's effects volume too",
+            $"Sound volume\t{VolumeText}\tRain, thunder, bell, fireworks. Left is quieter",
             $"Rain and snow\t{Much[Of(_config.Falling, 3)]}\tHow much of it comes down on your screen",
             $"Lightning\t{Soft[Of(_config.Lightning, 3)]}\tHow bright it lights up a root town",
             $"Night lights\t{Soft[Of(_config.NightLights, 3)]}\tGlow of lamps, windows, shops and the gate",
             $"Nights\t{Darkness[Of(_config.Nights, 2)]}\tHow dark the towns get at night",
             $"Back to default\t{(IsDefault ? "All at default" : "Press to reset")}\tAll of this page",
-        ], (option, _) => Change(option));
+        ], (option, step) => { if (option == 5) StepVolume(step); else Change(option); });
         _ctx.Update += OnUpdate;
     }
 
@@ -124,15 +126,29 @@ public sealed class Plugin : IChaosPlugin
         (_config.Clock, _config.ClockInMenu) = (next != 2, next == 1);
     }
     private string ClockTimeText => _config.ClockTime switch { 1 => "Local Time", 2 => "Server Time", _ => "TWT" };
-    private static readonly (string Name, float Much)[] FireworksVolumes = [("Normal", 1), ("Loud", 1.8f), ("Off", 0), ("Quiet", 0.4f)];
-    private int FireworksVolume => Math.Clamp(_config.Fireworks, 0, 3);
+    // On top of the game's own volume for effects. The page of the game's menu knows only text, so there the slider is made of it
+    private const int Loudest = 200, VolumeStep = 10;
+    private int Volume => Math.Clamp(_config.Volume, 0, Loudest);
+    private string VolumeText => Volume == 0 ? "Off" : $"{Volume}% {new string('|', (Volume + VolumeStep - 1) / VolumeStep).PadRight(Loudest / VolumeStep, '.')}";
+    private void SetVolume(int to)
+    {
+        lock (_gate)
+        {
+            to = Math.Clamp(to, 0, Loudest);
+            if (to == _config.Volume) return;
+            _config.Volume = to;
+            Save();
+        }
+    }
+    // It stops at both ends
+    private void StepVolume(int step) => SetVolume((step > 0 ? Volume / VolumeStep + 1 : (Volume + VolumeStep - 1) / VolumeStep - 1) * VolumeStep);
     private static readonly string[] Much = ["Full", "Light", "Off"], Soft = ["Full", "Soft", "Off"], Darkness = ["Dark", "Brighter"];
     private static int Of(int value, int many) => Math.Clamp(value, 0, many - 1);
     private static int Next(int value, int many, int step) => (Of(value, many) + step + many) % many;
     // What was chosen for how it looks, given to the sky before it is drawn
     private void Graphics() => (_sky.FallMuch, _sky.FlashMuch, _sky.GlowMuch) = (Of(_config.Falling, 3) switch { 0 => 1, 1 => 0.35f, _ => 0 }, Of(_config.Lightning, 3) switch { 0 => 1, 1 => 0.35f, _ => 0 }, Of(_config.NightLights, 3) switch { 0 => 1, 1 => 0.5f, _ => 0 });
     private Shade ShadeOf(Town town, Air air, float flash = 0) => air.Shade(town, flash).For(_sky.GlowMuch, _config.Nights == 1, air.Hour.Night);
-    private bool IsDefault => _config.On && _config.Signs && _config.NoFlash && _config.Clock && !_config.ClockInMenu && _config.ClockTime == 0 && _config.Fireworks == 0 && (_config.Falling, _config.Lightning, _config.NightLights, _config.Nights) == (0, 0, 0, 0) && ClockAt == null;
+    private bool IsDefault => _config.On && _config.Signs && _config.NoFlash && _config.Clock && !_config.ClockInMenu && _config.ClockTime == 0 && _config.Volume == 100 && (_config.Falling, _config.Lightning, _config.NightLights, _config.Nights) == (0, 0, 0, 0) && ClockAt == null;
 
     private void Change(int option)
     {
@@ -143,7 +159,7 @@ public sealed class Plugin : IChaosPlugin
             else if (option == 2) NextClock(1);
             else if (option == 3) _config.ClockTime = (Math.Clamp(_config.ClockTime, 0, 2) + 1) % 3;
             else if (option == 4) _config.NoFlash = !_config.NoFlash;
-            else if (option == 5) _config.Fireworks = (FireworksVolume + 1) % 4;
+            else if (option == 5) { StepVolume(1); return; }
             else if (option == 6) _config.Falling = Next(_config.Falling, 3, 1);
             else if (option == 7) _config.Lightning = Next(_config.Lightning, 3, 1);
             else if (option == 8) _config.NightLights = Next(_config.NightLights, 3, 1);
@@ -330,16 +346,17 @@ public sealed class Plugin : IChaosPlugin
                 _tone.Moving(front, _ctx.Game.Time, _sky.Ships);
                 if (_berth.Keep(_ctx.Memory, Berth.Wanted(_shows, time)) is { } ship) _ctx.Log.Info($"Carmina's airship: {ship}");
             }
-            if (town.Canals) _bell.Hear(Hour.At(time), camera!);
-            if (town.Relic) { if (air.Much(Look.Storm) is > 0 and var over) _rumble.Hear(time, camera!, over, Lia.Strikes); }
+            var loud = Volume / 100f;
+            if (town.Canals) _bell.Hear(Hour.At(time), camera!, loud);
+            if (town.Relic) { if (air.Much(Look.Storm) is > 0 and var over) _rumble.Hear(time, camera!, loud * over, Lia.Strikes); }
             else if (town.Slum)
             {
-                if (air.Much(Look.Storm) is > 0 and var near) _rumble.Hear(time, camera!, 0.8f * near, Slum.Strikes);
+                if (air.Much(Look.Storm) is > 0 and var near) _rumble.Hear(time, camera!, loud * 0.8f * near, Slum.Strikes);
                 if (Grass.Said is { } read && _farSaid.Add(read)) _ctx.Log.Info($"the Mad Grass: {read}");
             }
-            else if (air.Much(Look.Storm) is > 0 and var storm) _rumble.Hear(time, camera!, storm * (air.Under ? 1 : 0.6f));
-            _rain.Hear(time, camera!, Patter.Much(town, air) * FireworksVolumes[FireworksVolume].Much);
-            if (town.Fires != null && (air.Now == Look.Fireworks || air.Was == Look.Fireworks && air.Part < 1) || air.Much(Look.SquareFireworks) > 0.3f) _crackle.Hear(town, air, time, camera!, FireworksVolumes[FireworksVolume].Much);
+            else if (air.Much(Look.Storm) is > 0 and var storm) _rumble.Hear(time, camera!, loud * storm * (air.Under ? 1 : 0.6f));
+            _rain.Hear(time, camera!, Patter.Much(town, air) * loud);
+            if (town.Fires != null && (air.Now == Look.Fireworks || air.Was == Look.Fireworks && air.Part < 1) || air.Much(Look.SquareFireworks) > 0.3f) _crackle.Hear(town, air, time, camera!, loud);
             if (town.Festive && !(_ctx.Game.Time - _decoratedAt is >= 0 and var ago && ago < (_ctx.Game.Time - _enteredAt < 3 ? 0.1 : 1)))
             {
                 // read once a second, more often at first, as the game puts them up a moment after the town
@@ -386,7 +403,9 @@ public sealed class Plugin : IChaosPlugin
         if (Ui.Button("Clock time: " + ClockTimeText)) Change(3);
         if (ClockAt == null) Ui.TextWrapped("While this menu is open, the clock can be dragged anywhere.");
         else if (Ui.Button("Clock back under the map")) { (_config.ClockX, _config.ClockY) = (null, null); Save(); }
-        if (Ui.Button("Rain and fireworks sound: " + FireworksVolumes[FireworksVolume].Name)) Change(5);
+        var volume = Volume;
+        if (Ui.SliderInt("Sound volume", ref volume, 0, Loudest, "%d%%")) SetVolume(volume);
+        Ui.TextWrapped("For rain, thunder, bell and fireworks of this addon. The game's effects volume counts too.");
         if (Ui.Button("Rain and snow: " + Much[Of(_config.Falling, 3)])) Change(6);
         if (Ui.Button("Lightning: " + Soft[Of(_config.Lightning, 3)])) Change(7);
         if (Ui.Button("Night lights: " + Soft[Of(_config.NightLights, 3)])) Change(8);

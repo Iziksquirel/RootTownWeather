@@ -12,12 +12,13 @@ internal sealed class Bell() : Speaker("Mac Anu's bell")
     protected override long Samples => Chime.Samples(_strokes);
     protected override float Volume(XElement? settings) => Chime.OverMusic(settings);
     protected override void Fill(long at, Span<short> into, Ear from, Ear to) => Chime.Fill(at, into, Sky.Tower, from, to, _strokes);
-    public void Hear(Hour hour, Camera camera)
+    public void Hear(Hour hour, Camera camera, float much = 1)
     {
+        if (much <= 0) return;
         var (strokes, since) = Chime.Strike(hour);
         if (since >= Chime.Seconds(strokes)) return;
         _strokes = strokes;
-        Go(since, new(camera, Chime.Loud(Vector3.Distance(camera.Eye, Sky.Tower))));
+        Go(since, new(camera, much * Chime.Loud(Vector3.Distance(camera.Eye, Sky.Tower))));
     }
 }
 
