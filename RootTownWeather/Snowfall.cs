@@ -2,7 +2,7 @@ using ChaosGate;
 
 namespace RootTownWeather;
 
-/// <summary>The game lets snow of its own fall in the Christmas Mac Anu, all the time. While it has its fireworks there, this leaves that snow out: the one function that draws it returns at once. The flakes go on falling unseen, so they are simply there again afterwards.</summary>
+/// <summary>The game lets snow of its own fall in the Christmas Mac Anu, all the time. Next to the snow and the blizzards of this addon that was snow falling two ways at once, so this leaves it out as long as the addon is on: the one function that draws it returns at once. The flakes go on falling unseen, so they are simply there again when the addon is turned off.</summary>
 public sealed class Snowfall : IDisposable
 {
     /// <summary>The function that draws the snow; nothing else uses it.</summary>
@@ -17,8 +17,8 @@ public sealed class Snowfall : IDisposable
     /// <summary>What went wrong, or null.</summary>
     public string? Wrong { get; private set; }
 
-    /// <summary>Whether the game's snow is in the way at a moment: with the Christmas town up, in the same minutes in which this addon's own weather has gone. Live = how many seconds the game's show has been going on.</summary>
-    public static bool InTheWay(Town? town, double time, double? live) => town is { Festive: true } && (Weather.Quiet(time) > 0.5f || live is { } since && Weather.Dimmed(since) > 0.5f);
+    /// <summary>Whether the game's snow is in the way: whenever the Christmas town is up.</summary>
+    public static bool InTheWay(Town? town) => town is { Festive: true };
 
     /// <summary>Leaves the snow out, or gives it back. Call it every frame. Returns what happened when something changed, for the log.</summary>
     public string? Keep(GameMemory mem, bool hide)
@@ -34,7 +34,7 @@ public sealed class Snowfall : IDisposable
             _site = (nint)(found + Lead + 4 + BitConverter.ToInt32(b));
         }
         _patch = mem.PatchCode(_site, [0x41, 0x57], [0xC3, 0x90]);       // push r15 becomes ret: nothing was done yet, and nobody asks what came of it
-        return _patch == null ? Wrong = "not changed" : "left out for the fireworks";
+        return _patch == null ? Wrong = "not changed" : "left out";
     }
 
     public void Dispose()

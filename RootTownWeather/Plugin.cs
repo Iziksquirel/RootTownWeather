@@ -309,7 +309,7 @@ public sealed class Plugin : IChaosPlugin
             }
             _here = camera != null ? Towns.Of(number, festive) : null;
             if (_here is { Slum: true }) { if (Slum.Picked == 0) Slum.Picked = Now; Grass.Ask(Path.GetDirectoryName(Environment.ProcessPath)); }
-            if (_snowfall.Keep(_ctx.Memory, _config.On && Snowfall.InTheWay(_here, Now, _here is { Festive: true } ? _game.Show(_ctx.Memory) : null)) is { } snow) _ctx.Log.Info($"the game's own snow in Mac Anu: {snow}");
+            if (_snowfall.Keep(_ctx.Memory, _config.On && Snowfall.InTheWay(_here)) is { } snow) _ctx.Log.Info($"the game's own snow in Mac Anu: {snow}");
             var town = _config.On ? _here : null;
             if (_far.Keep(_ctx.Memory, town != null) is { } far && _farSaid.Add(far)) _ctx.Log.Info($"banners and the like in the root towns: {far}");
             var time = Now;

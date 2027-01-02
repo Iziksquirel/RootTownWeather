@@ -46,6 +46,9 @@ public sealed partial class Sky
     private readonly record struct Pane(Vector3 Middle, Vector3[] Corners, float On, float Off, Vector3 Colour, Vector3[] Bars);
     private static readonly Lazy<Pane[]> Panes = new(() => MakePanes(RootTownWeather.Windows.Panes, 0.42f, 0.35f)), FortPanes = new(() => MakePanes(FortWindows.Panes, 0.40f, 0.70f));
 
+    // Two tall windows under the arches by Mac Anu's Chaos Gate, which looked like yellow boards from close up: they stay dark
+    private static readonly Vector3[] Bare = [new(63, 6915, 761), new(128, 6931, 761)];
+
     // Every window has its own evening: some never light up, most go dark while the night goes on, a few stay lit until morning
     private static Pane[] MakePanes(string text, float some, float allNight)
     {
@@ -61,7 +64,7 @@ public sealed partial class Sky
             var middle = Vector3.Zero;
             for (var i = 0; i < corners.Length; i++) middle += corners[i] = new(numbers[3 * i], numbers[3 * i + 1], numbers[3 * i + 2]);
             float U(int k) => Weather.Unit(Weather.Mix(n, 200 + k));
-            if (U(0) > some) continue;
+            if (U(0) > some || Bare.Any(b => Vector3.Distance(b, middle / corners.Length) < 40)) continue;
             var colour = U(1) switch { < 0.55f => new Vector3(1, 0.74f, 0.36f), < 0.85f => new(1, 0.62f, 0.27f), _ => new(1, 0.86f, 0.58f) };
             panes.Add(new(middle / corners.Length, corners, -1500 + 2400 * U(2), U(3) < allNight ? 99999 : 3600 + 9000 * U(4), colour * (0.8f + 0.2f * U(5)), MakeBars(corners)));
         }
@@ -125,13 +128,10 @@ public sealed partial class Sky
     }
 
     // Fort Ouph: small windows and arches in all the towers, and a soft glow around those that stay lit
-    private static readonly Lazy<short[]> FortGlow = new(() => [.. FortPanes.Value.Where(p => p.Off > 90000)
+    private static readonly Lazy<(Vector3 At, Vector3 Out, float Much)[]> FortGlow = new(() => [.. FortPanes.Value.Where(p => p.Off > 90000)
         .GroupBy(p => ((int)MathF.Floor(p.Middle.X / 550), (int)MathF.Floor(p.Middle.Y / 550), (int)MathF.Floor(p.Middle.Z / 450)))
-        .SelectMany(g =>
-        {
-            var at = g.Aggregate(Vector3.Zero, (a, p) => a + p.Middle) / g.Count();
-            return new[] { (short)at.X, (short)at.Y, (short)at.Z, (short)0, (short)0, (short)100, (short)72, (short)38, (short)(g.Count() * 10) };
-        })]);
+        .Select(g => (g.Aggregate(Vector3.Zero, (a, p) => a + p.Middle) / g.Count(), g.Aggregate(Vector3.Zero, (a, p) => a + Vector3.Normalize(Vector3.Cross(p.Corners[1] - p.Corners[0], p.Corners[2] - p.Corners[0]))) / g.Count(), MathF.Min(1, g.Count() / 4f)))]);
+    private const float GlowsFine = 2800;
     private const int FortSpots = 2400, FortCorners = 1500 + 40 * 24;
 
     private void Fort(Camera camera, Air air, float bank, int room)
@@ -139,7 +139,44 @@ public sealed partial class Sky
         if (room < 60) return;
         var spots = Math.Min(FortSpots, room / 2);
         LitPanes(camera, air, air.Hour.Night * (1 - 0.55f * bank), FortPanes.Value, room - spots, 24000);
-        Windows(FortGlow.Value, bank > 0 ? Towns.FortOuph.FogTo * (6 - 4 * bank) : 24000, camera, air.Hour.Night * (1.9f + 0.5f * bank), spots);
+        FortGlows(bank > 0 ? Towns.FortOuph.FogTo * (6 - 4 * bank) : 24000, camera, air.Hour.Night * (1.9f + 0.5f * bank), spots);
+    }
+
+    // The towers lean and have ledges, so a glow right at a window was cut off in straight lines where the wall comes out of it. It hangs as far before the wall as it is wide, drawn smaller by as much,
+    // and only where its windows look this way, since from there the tower itself no longer hides all of it. The nearest and strongest first, as there is room for only so many.
+    private readonly List<(Vector3 At, float Far, float Size, float Strong)> _glows = [];
+    /// <summary>For the tests: how many corners of glows had no room.</summary>
+    internal int GlowsLeftOut { get; private set; }
+    private void FortGlows(float fades, Camera camera, float strong, int room)
+    {
+        strong *= GlowMuch;
+        if (strong <= 0) return;
+        _glows.Clear();
+        foreach (var (at, outward, much) in FortGlow.Value)
+        {
+            var way = at - camera.Eye;
+            var far = way.Length();
+            var size = 200 + 190 * MathF.Sqrt(much);
+            if (far < 80 || far > fades * 1.6f || !camera.Facing(way / far, 0.03f + size / far)) continue;
+            // windows around a corner look different ways, so their middle is shorter and counts from farther round
+            var seen = Math.Clamp((1.1f - outward.Length() - Vector3.Dot(way, outward) / far) * 3, 0, 1);
+            if (seen <= 0) continue;
+            var near = 1 - MathF.Min(1.1f * size, 0.6f * far) / far;
+            _glows.Add((camera.Eye + way * near, far, size * near, strong * (0.15f + 0.10f * much) * seen * MathF.Max(0.35f, MathF.Exp(-MathF.Max(0, far - 800) / fades))));
+        }
+        _glows.Sort((a, b) => (b.Size * b.Strong / b.Far).CompareTo(a.Size * a.Strong / a.Far));
+        GlowsLeftOut = Math.Max(0, _glows.Sum(g => g.Far < GlowsFine ? 90 : 24) - room);
+        foreach (var (at, far, size, light) in _glows)
+        {
+            // far ones are plain discs, and the near ones turn into such before, so that none changes at once
+            var (sides, fine) = far < GlowsFine ? (10, true) : (8, false);
+            if ((room -= sides * (fine ? 9 : 3)) < 0) break;
+            var half = 0.36f + 0.14f * Math.Clamp((far - 1700) / (GlowsFine - 1700), 0, 1);
+            Corner C(int k, float r, float a) { var (sin, cos) = MathF.SinCos(k * MathF.Tau / sides); return At(at + (camera.Right * cos + camera.Up * sin) * (size * r), new(1, 0.72f, 0.38f), a * light); }
+            for (var k = 0; k < sides; k++)
+                if (fine) { Corners.AddRange([C(0, 0, 1), C(k, 0.5f, half), C(k + 1, 0.5f, half)]); Four(C(k, 0.5f, half), C(k, 1, 0), C(k + 1, 1, 0), C(k + 1, 0.5f, half)); }
+                else Corners.AddRange([C(0, 0, 1), C(k, 1, 0), C(k + 1, 1, 0)]);
+        }
     }
 
     // --- lanterns: a soft light around each ---
